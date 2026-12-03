@@ -40,7 +40,7 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 export function Topbar({ onToggleMobileNav }: TopbarProps) {
-  const { currentRole, currentUser, logout, canManageUsers } = useAuth();
+  const { currentRole, currentUser, logout, canManageUsers, activeChurch, isSuperAdmin, churches, activeChurchId, switchChurch } = useAuth();
   const router = useRouter();
 
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
@@ -165,21 +165,38 @@ export function Topbar({ onToggleMobileNav }: TopbarProps) {
           </button>
 
           <Link href="/dashboard" className="flex items-center gap-2 group">
-            <div className="w-8 h-8 rounded-lg bg-[#702C3B] text-white flex items-center justify-center font-bold text-sm shadow-sm shrink-0">
-              أ
+            <div
+              className="w-8 h-8 rounded-lg text-white flex items-center justify-center font-bold text-sm shadow-sm shrink-0"
+              style={{ backgroundColor: activeChurch?.primary_color || '#702C3B' }}
+            >
+              {activeChurch?.logo_letter || 'أ'}
             </div>
             <div className="hidden sm:block">
               <div className="text-[10px] text-[#702C3B] font-bold leading-tight">
-                مطرانية شبرا الخيمة وتوابعها
+                {activeChurch?.service_name || 'مطرانية شبرا الخيمة وتوابعها'}
               </div>
               <div className="font-bold text-sm text-[#421923] leading-tight">
-                كنيسة الشهيد العظيم مارجرجس بسندبيس
+                {activeChurch?.name_ar || 'كنيسة الشهيد العظيم مارجرجس بسندبيس'}
               </div>
               <div className="text-[10px] text-[#81777A] leading-tight">
                 {ROLE_LABELS[currentRole] || currentRole} • {currentUser?.full_name}
               </div>
             </div>
           </Link>
+
+          {isSuperAdmin && churches.length > 1 && (
+            <select
+              value={activeChurchId}
+              onChange={(e) => switchChurch(e.target.value)}
+              className="md:hidden px-2 py-1 rounded-lg border border-[#EAE3E4] bg-[#FAF5F6] text-[11px] font-bold text-[#421923] max-w-[140px]"
+            >
+              {churches.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name_ar}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         {/* Left: Actions */}

@@ -21,8 +21,11 @@ export async function POST(request: NextRequest) {
 
     if (isNeonConfigured()) {
       user = await queryOnePg(
-        `SELECT id, is_active, role FROM users 
-         WHERE (id = $1 OR (phone = $2 AND $2 != '') OR (phone = $3 AND $3 != ''))
+        `SELECT u.id, u.is_active, u.role,
+                COALESCE(u.church_id, 'church-sandbees') as church_id,
+                COALESCE(u.is_super_admin, false) as is_super_admin
+         FROM users u
+         WHERE (u.id = $1 OR (u.phone = $2 AND $2 != '') OR (u.phone = $3 AND $3 != ''))
          LIMIT 1`,
         [userId || null, phone || '', cleanPhone || '']
       );
@@ -34,7 +37,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ valid: false, reason: 'deleted_or_inactive' });
     }
 
-    return NextResponse.json({ valid: true, role: user.role });
+    return NextResponse.json({
+      valid: true,
+      role: user.role,
+      church_id: user.church_id || 'church-sandbees',
+      is_super_admin: Boolean(user.is_super_admin || user.id === 'usr-admin'),
+    });
   } catch (err: any) {
     return NextResponse.json({ valid: true }); // Graceful fallback on network glitch
   }

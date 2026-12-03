@@ -9,13 +9,14 @@ import { getWeeklyReports, updateWeeklyReport } from '@/lib/services/organa-serv
 import { isNeonConfigured, getWeeklyReportsPg, updateWeeklyReportPg } from '@/lib/services/neon-service';
 import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { UserRole } from '@/types/organa';
-import { authenticateRequest } from '@/lib/auth/server-auth';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status') || undefined;
     const queryRole = (searchParams.get('role') as UserRole) || 'priest';
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (isNeonConfigured()) {
-      const reports = await getWeeklyReportsPg({ familyId: targetFamily, status });
+      const reports = await getWeeklyReportsPg({ familyId: targetFamily, status, churchId });
       return NextResponse.json({ success: true, reports });
     }
 

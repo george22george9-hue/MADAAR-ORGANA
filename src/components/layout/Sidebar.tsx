@@ -22,7 +22,8 @@ import {
   HeartHandshake,
   BarChart3,
   GraduationCap,
-  MessageCircle
+  MessageCircle,
+  Building2
 } from 'lucide-react';
 
 interface NavItem {
@@ -34,12 +35,12 @@ interface NavItem {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { currentRole, currentUser } = useAuth();
+  const { currentRole, currentUser, isSuperAdmin, activeChurch, activeChurchId, churches, switchChurch } = useAuth();
 
   const getNavItems = (): NavItem[] => {
-    // ===== Admin (George - Full Technical & System Access) =====
+    // ===== Admin (Full Technical & System Access) =====
     if (currentRole === 'admin') {
-      return [
+      const items: NavItem[] = [
         { href: '/dashboard', label: 'الرئيسية', icon: LayoutDashboard },
         { href: '/attendance', label: 'تسجيل الحضور', icon: CalendarCheck },
         { href: '/families', label: 'الأسر والقطاعات', icon: FolderTree },
@@ -52,6 +53,10 @@ export function Sidebar() {
         { href: '/users', label: 'إدارة المستخدمين', icon: ShieldCheck },
         { href: '/settings', label: 'الإعدادات الفنية', icon: Settings },
       ];
+      if (isSuperAdmin) {
+        items.splice(1, 0, { href: '/churches', label: 'الكنائس المستقلة', icon: Building2 });
+      }
+      return items;
     }
 
     // ===== Priest (قدس أبونا - الرعاية، المتابعة، قبول الخدام) =====
@@ -112,23 +117,41 @@ export function Sidebar() {
   return (
     <aside className="w-56 bg-white border-l border-[#EAE3E4] flex flex-col h-screen sticky top-0 shrink-0 select-none hidden md:flex z-30">
       {/* Brand Header */}
-      <div className="p-4 border-b border-[#EAE3E4]">
+      <div className="p-4 border-b border-[#EAE3E4] space-y-2.5">
         <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-[#702C3B] text-white flex items-center justify-center font-bold text-lg shadow-sm shrink-0">
-            أ
+          <div
+            className="w-10 h-10 rounded-xl text-white flex items-center justify-center font-bold text-lg shadow-sm shrink-0"
+            style={{ backgroundColor: activeChurch?.primary_color || '#702C3B' }}
+          >
+            {activeChurch?.logo_letter || 'أ'}
           </div>
           <div className="min-w-0">
             <div className="text-[10px] text-[#702C3B] font-bold leading-tight truncate">
-              مطرانية شبرا الخيمة وتوابعها
+              {activeChurch?.diocese || 'مطرانية شبرا الخيمة وتوابعها'}
             </div>
-            <div className="font-extrabold text-sm text-[#421923] leading-snug">
-              أورجانا
+            <div className="font-extrabold text-sm text-[#421923] leading-snug truncate">
+              {activeChurch?.service_name || 'أورجانا'}
             </div>
             <div className="text-[10px] text-[#81777A] leading-tight truncate">
-              مارجرجس بسندبيس
+              {activeChurch?.name_ar || 'مارجرجس بسندبيس'}
             </div>
           </div>
         </div>
+
+        {isSuperAdmin && churches.length > 0 && (
+          <select
+            value={activeChurchId}
+            onChange={(e) => switchChurch(e.target.value)}
+            className="w-full px-2.5 py-1.5 rounded-xl border border-[#EAE3E4] bg-[#FAF5F6] text-[11px] font-bold text-[#421923] focus:outline-none focus:border-[#702C3B] cursor-pointer"
+            title="التبديل بين الكنائس المستقلة"
+          >
+            {churches.map((c) => (
+              <option key={c.id} value={c.id}>
+                ⛪ {c.name_ar}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {/* Nav Items */}

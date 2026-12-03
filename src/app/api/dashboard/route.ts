@@ -6,7 +6,7 @@ import {
   getServantDashboardData,
 } from '@/lib/services/organa-service';
 import { isNeonConfigured, getDashboardDataPg } from '@/lib/services/neon-service';
-import { authenticateRequest } from '@/lib/auth/server-auth';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 import { UserRole } from '@/types/organa';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +14,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     let role = (searchParams.get('role') as UserRole) || 'admin';
     let familyId = searchParams.get('familyId') || undefined;
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (isNeonConfigured()) {
-      const data = await getDashboardDataPg(role, familyId, servantId);
+      const data = await getDashboardDataPg(role, familyId, servantId, churchId);
       return NextResponse.json({ success: true, data });
     }
 

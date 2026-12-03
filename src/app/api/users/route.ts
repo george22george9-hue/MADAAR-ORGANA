@@ -10,13 +10,16 @@ import {
 } from '@/lib/services/neon-service';
 import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { UserRole } from '@/types/organa';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     if (isNeonConfigured()) {
-      const users = await getUsersPg();
+      const users = await getUsersPg(churchId);
       const sanitized = users.map(({ password_hash, ...u }: any) => u);
       return NextResponse.json({ success: true, users: sanitized });
     }
@@ -30,8 +33,10 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
-    const actorRole = (body.actorRole as UserRole) || 'admin';
+    const actorRole = auth.user?.role || (body.actorRole as UserRole) || 'admin';
     const targetRole = body.role as UserRole;
 
     // Strict Security Rule:
@@ -49,7 +54,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (isNeonConfigured()) {
-      const user = await createUserPg(body);
+      const user = await createUserPg({ ...body, church_id: churchId });
       return NextResponse.json({ success: true, user });
     }
 

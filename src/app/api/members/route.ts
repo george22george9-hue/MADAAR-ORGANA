@@ -9,13 +9,14 @@ import {
 } from '@/lib/services/neon-service';
 import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { UserRole } from '@/types/organa';
-import { authenticateRequest } from '@/lib/auth/server-auth';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const memberHistoryId = searchParams.get('historyFor');
 
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get('search') || undefined;
 
     if (isNeonConfigured()) {
-      const members = await getServedMembersPg(targetFamily, search);
+      const members = await getServedMembersPg(targetFamily, search, churchId);
       return NextResponse.json({ success: true, members });
     }
 
@@ -63,12 +64,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const actorRole = (body.actorRole as UserRole) || 'family_leader';
     const actor = INITIAL_PERSONAS[actorRole];
 
     if (isNeonConfigured()) {
-      const member = await createServedMemberPg(body);
+      const member = await createServedMemberPg({ ...body, church_id: churchId });
       return NextResponse.json({ success: true, member });
     }
 

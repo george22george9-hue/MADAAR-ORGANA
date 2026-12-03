@@ -15,7 +15,7 @@ import {
   logAuditActionPg,
 } from '@/lib/services/neon-service';
 import { queryOnePg, queryPg } from '@/lib/db/neon';
-import { authenticateRequest, canAccessFamily, canResolveAlert, canManageAll } from '@/lib/auth/server-auth';
+import { authenticateRequest, canAccessFamily, canResolveAlert, canManageAll, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +25,7 @@ export async function GET(request: NextRequest) {
     if (!auth.user) {
       return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     }
+    const churchId = resolveChurchId(request, auth.user);
 
     const { searchParams } = new URL(request.url);
     const requestedFamilyId = searchParams.get('familyId') || undefined;
@@ -50,6 +51,7 @@ export async function GET(request: NextRequest) {
         academicYearId,
         riskCategory,
         priority,
+        churchId,
       });
 
       // If user is a regular servant, filter alerts to only members in their assigned class/family or assigned to them

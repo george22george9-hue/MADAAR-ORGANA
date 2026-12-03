@@ -26,7 +26,8 @@ import {
   GraduationCap,
   Smartphone,
   Download,
-  MessageCircle
+  MessageCircle,
+  Building2
 } from 'lucide-react';
 
 interface MobileNavProps {
@@ -37,7 +38,7 @@ interface MobileNavProps {
 export function MobileNav({ isOpen, onClose }: MobileNavProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { currentRole, currentUser, logout } = useAuth();
+  const { currentRole, currentUser, logout, isSuperAdmin } = useAuth();
 
   // ── Role-based bottom tabs (max 4-5 for simplicity) ──
   const getBottomTabs = () => {
@@ -95,7 +96,7 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
     ];
 
     if (currentRole === 'admin') {
-      return [
+      const links = [
         ...common,
         { href: '/families', label: 'الأسر والقطاعات', icon: FolderTree },
         { href: '/notebooks', label: 'الكشاكيل', icon: BookOpen },
@@ -107,6 +108,10 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
         { href: '/users', label: 'إدارة المستخدمين', icon: ShieldCheck },
         { href: '/settings', label: 'الإعدادات الفنية', icon: Settings },
       ];
+      if (isSuperAdmin) {
+        links.splice(1, 0, { href: '/churches', label: 'الكنائس المستقلة', icon: Building2 });
+      }
+      return links;
     }
 
     if (currentRole === 'priest') {

@@ -20,6 +20,7 @@ import {
   canAccessTask,
   canManageAll,
   canViewPastoralNotes,
+  resolveChurchId,
 } from '@/lib/auth/server-auth';
 import { FollowupWorkflowStatus } from '@/types/organa';
 
@@ -61,7 +62,8 @@ export async function GET(request: NextRequest) {
     const effectiveServantId = currentUser.role === 'servant' ? currentUser.id : requestedServantId;
 
     if (isNeonConfigured()) {
-      let tasks = await getFollowupTasksPg(effectiveServantId);
+      const churchId = resolveChurchId(request, currentUser);
+      let tasks = await getFollowupTasksPg(effectiveServantId, churchId);
 
       // Filter by family if caller is a family leader
       if (currentUser.role === 'family_leader' && currentUser.assigned_family_id) {

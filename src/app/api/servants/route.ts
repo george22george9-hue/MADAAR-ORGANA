@@ -9,13 +9,14 @@ import {
 } from '@/lib/services/neon-service';
 import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { UserRole } from '@/types/organa';
-import { authenticateRequest } from '@/lib/auth/server-auth';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const queryRole = (searchParams.get('role') as UserRole) || 'priest';
     const effectiveRole = auth.user?.role || queryRole;
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (isNeonConfigured()) {
-      const servants = await getServantsPg(targetFamily);
+      const servants = await getServantsPg(targetFamily, churchId);
       return NextResponse.json({ success: true, servants });
     }
 
@@ -46,6 +47,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const actorRole = (body.actorRole as UserRole) || 'service_secretary';
     const actor = INITIAL_PERSONAS[actorRole];
@@ -53,6 +56,7 @@ export async function POST(request: NextRequest) {
     if (isNeonConfigured()) {
       const payload = {
         ...body,
+        church_id: churchId,
         family_id: body.family_id || (Array.isArray(body.family_ids) ? body.family_ids[0] : undefined),
       };
       const servant = await createServantPg(payload);

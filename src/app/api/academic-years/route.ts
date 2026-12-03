@@ -8,13 +8,16 @@ import {
 } from '@/lib/services/neon-service';
 import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { UserRole } from '@/types/organa';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     if (isNeonConfigured()) {
-      const years = await getAcademicYearsPg();
+      const years = await getAcademicYearsPg(churchId);
       return NextResponse.json({ success: true, years });
     }
 
@@ -27,6 +30,8 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const actorRole = (body.actorRole as UserRole) || 'priest';
     const actor = INITIAL_PERSONAS[actorRole] || { id: 'usr-admin', full_name: 'إدارة المنظومة', role: 'admin' };
@@ -36,7 +41,7 @@ export async function POST(request: NextRequest) {
         id: actor.id,
         name: actor.full_name,
         role: actor.role,
-      });
+      }, churchId);
       return NextResponse.json({ success: true, year });
     }
 

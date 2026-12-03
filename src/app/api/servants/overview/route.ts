@@ -7,16 +7,19 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { isNeonConfigured, getServantsPastoralOverviewPg } from '@/lib/services/neon-service';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const familyId = searchParams.get('familyId') || undefined;
 
     if (isNeonConfigured()) {
-      const data = await getServantsPastoralOverviewPg(familyId);
+      const data = await getServantsPastoralOverviewPg(familyId, churchId);
       return NextResponse.json({ success: true, ...data });
     }
 

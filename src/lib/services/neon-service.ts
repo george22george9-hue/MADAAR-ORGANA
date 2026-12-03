@@ -46,22 +46,32 @@ export function isNeonConfigured(): boolean {
 }
 
 // --------------------------------------------------------------------
-// 1. System Settings
+// 1. System Settings (Per-Church Isolated)
 // --------------------------------------------------------------------
-export async function getSystemSettingsPg(): Promise<SystemSettings> {
-  const row = await queryOnePg(`SELECT * FROM system_settings WHERE id = 'default'`);
+export async function getSystemSettingsPg(churchId: string = 'church-sandbees'): Promise<SystemSettings> {
+  const row = await queryOnePg(
+    `SELECT * FROM system_settings WHERE church_id = $1 OR ($1 = 'church-sandbees' AND id = 'default') ORDER BY CASE WHEN church_id = $1 AND id = $1 THEN 0 ELSE 1 END LIMIT 1`,
+    [churchId]
+  );
   if (!row) {
+    const church = await queryOnePg(`SELECT name_ar, name_en FROM churches WHERE id = $1`, [churchId]);
+    const cNameAr = church?.name_ar || 'كنيسة الشهيد العظيم مارجرجس بسندبيس';
+    const cNameEn = church?.name_en || 'The Great Martyr St. George Church – Sandbees, Egypt';
+    const ayRow = await queryOnePg(`SELECT id FROM academic_years WHERE church_id = $1 AND is_active = true LIMIT 1`, [churchId]);
+    const ayId = ayRow?.id || (churchId === 'church-sandbees' ? 'ay-2026-2027' : `ay-${churchId}-2026-2027`);
+    const settingId = churchId === 'church-sandbees' ? 'default' : churchId;
+
     await queryPg(`
-      INSERT INTO system_settings (id, church_name_ar, church_name_en, consecutive_absence_threshold, active_academic_year_id)
-      VALUES ('default', 'كنيسة الشهيد العظيم مارجرجس بسندبيس', 'The Great Martyr St. George Church – Sandbees, Egypt', 3, 'ay-2026-2027')
+      INSERT INTO system_settings (id, church_id, church_name_ar, church_name_en, consecutive_absence_threshold, active_academic_year_id)
+      VALUES ($1, $2, $3, $4, 3, $5)
       ON CONFLICT (id) DO NOTHING
-    `);
+    `, [settingId, churchId, cNameAr, cNameEn, ayId]);
     return {
-      id: 'default',
-      church_name_ar: 'كنيسة الشهيد العظيم مارجرجس بسندبيس',
-      church_name_en: 'The Great Martyr St. George Church – Sandbees, Egypt',
+      id: settingId,
+      church_name_ar: cNameAr,
+      church_name_en: cNameEn,
       consecutive_absence_threshold: 3,
-      active_academic_year_id: 'ay-2026-2027',
+      active_academic_year_id: ayId,
       servant_can_view_all_family_members: false,
       allow_servant_attendance_recording: true,
       created_at: new Date().toISOString(),
@@ -75,7 +85,11 @@ export async function getSystemSettingsPg(): Promise<SystemSettings> {
   };
 }
 
-export async function updateSystemSettingsPg(settings: Partial<SystemSettings>): Promise<SystemSettings> {
+export async function updateSystemSettingsPg(
+  settings: Partial<SystemSettings>,
+  churchId: string = 'church-sandbees'
+): Promise<SystemSettings> {
+  await getSystemSettingsPg(churchId);
   await queryPg(`
     UPDATE system_settings
     SET church_name_ar = COALESCE($1, church_name_ar),
@@ -84,29 +98,33 @@ export async function updateSystemSettingsPg(settings: Partial<SystemSettings>):
         servant_can_view_all_family_members = COALESCE($4, servant_can_view_all_family_members),
         allow_servant_attendance_recording = COALESCE($5, allow_servant_attendance_recording),
         updated_at = now()
-    WHERE id = 'default'
+    WHERE church_id = $6 OR ($6 = 'church-sandbees' AND id = 'default')
   `, [
     settings.church_name_ar ?? null,
     settings.church_name_en ?? null,
     settings.consecutive_absence_threshold ?? null,
     settings.servant_can_view_all_family_members !== undefined ? settings.servant_can_view_all_family_members : null,
     settings.allow_servant_attendance_recording !== undefined ? settings.allow_servant_attendance_recording : null,
+    churchId,
   ]);
-  return getSystemSettingsPg();
+  return getSystemSettingsPg(churchId);
 }
 
 // --------------------------------------------------------------------
-// 2. Users & Authentication
+// 2. Users & Authentication (Per-Church Isolated)
 // --------------------------------------------------------------------
-export async function getUsersPg(): Promise<ChurchUser[]> {
-  const rows = await queryPg(`SELECT * FROM users ORDER BY full_name ASC`);
-  if (rows.length === 0) {
+export async function getUsersPg(churchId: string = 'church-sandbees'): Promise<ChurchUser[]> {
+  const rows = await queryPg(
+    `SELECT * FROM users WHERE church_id = $1 ORDER BY full_name ASC`,
+    [churchId]
+  );
+  if (rows.length === 0 && churchId === 'church-sandbees') {
     await queryPg(`
-      INSERT INTO users (id, email, full_name, phone, role, assigned_family_id, is_active, password_hash)
-      VALUES ('usr-admin', 'admin@organa.eg', 'إدارة المنظومة (مسؤول النظام)', '01202074649', 'admin', NULL, true, 'George-O229')
+      INSERT INTO users (id, email, full_name, phone, role, church_id, is_super_admin, assigned_family_id, is_active, password_hash)
+      VALUES ('usr-admin', 'admin@organa.eg', 'إدارة المنظومة (مسؤول النظام)', '01202074649', 'admin', 'church-sandbees', true, NULL, true, 'George-O229')
       ON CONFLICT (id) DO NOTHING
     `);
-    const fresh = await queryPg(`SELECT * FROM users ORDER BY full_name ASC`);
+    const fresh = await queryPg(`SELECT * FROM users WHERE church_id = $1 ORDER BY full_name ASC`, [churchId]);
     return fresh.map(r => ({ ...r, is_active: Boolean(r.is_active) }));
   }
   return rows.map(r => ({
@@ -132,11 +150,13 @@ export async function createUserPg(data: {
   full_name: string;
   phone: string;
   role: UserRole;
+  church_id?: string;
   assigned_family_id?: string;
   assigned_stage?: string;
   confession_father?: string;
   password?: string;
 }): Promise<ChurchUser> {
+  const churchId = data.church_id || 'church-sandbees';
   const rawPhone = data.phone.trim();
   const cleanPhone = normalizePhone(rawPhone) || rawPhone;
   const id = `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
@@ -144,14 +164,15 @@ export async function createUserPg(data: {
   const passwordHash = await hashPassword(rawPass);
 
   await queryPg(`
-    INSERT INTO users (id, email, full_name, phone, role, assigned_family_id, assigned_stage, confession_father, password_hash, is_active)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)
+    INSERT INTO users (id, email, full_name, phone, role, church_id, is_super_admin, assigned_family_id, assigned_stage, confession_father, password_hash, is_active)
+    VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8, $9, $10, true)
   `, [
     id,
     data.email?.trim() || `${cleanPhone}@organa.eg`,
     data.full_name.trim(),
     cleanPhone,
     data.role,
+    churchId,
     data.assigned_family_id || null,
     data.assigned_stage?.trim() || null,
     data.confession_father?.trim() || null,
@@ -161,16 +182,16 @@ export async function createUserPg(data: {
   // If role is servant or family_leader, link or create profile in servants
   if (data.role === 'servant' || data.role === 'family_leader') {
     const existingServant = await queryOnePg(
-      `SELECT id FROM servants WHERE phone = $1 OR phone = $2`,
-      [rawPhone, cleanPhone]
+      `SELECT id FROM servants WHERE (phone = $1 OR phone = $2) AND church_id = $3`,
+      [rawPhone, cleanPhone, churchId]
     );
     if (existingServant) {
       await queryPg(`UPDATE servants SET user_id = $1 WHERE id = $2`, [id, existingServant.id]);
     } else {
       const sId = `srv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
       await queryPg(`
-        INSERT INTO servants (id, full_name, phone, confession_father, joining_date, is_active, user_id, assigned_stage)
-        VALUES ($1, $2, $3, $4, CURRENT_DATE, true, $5, $6)
+        INSERT INTO servants (id, full_name, phone, confession_father, joining_date, is_active, user_id, assigned_stage, church_id)
+        VALUES ($1, $2, $3, $4, CURRENT_DATE, true, $5, $6, $7)
       `, [
         sId,
         data.full_name.trim(),
@@ -178,18 +199,21 @@ export async function createUserPg(data: {
         data.confession_father?.trim() || null,
         id,
         data.assigned_stage?.trim() || null,
+        churchId,
       ]);
 
       if (data.assigned_family_id) {
         const fsId = `fs-${data.assigned_family_id}-${sId}`;
+        const activeAy = await queryOnePg(`SELECT id FROM academic_years WHERE church_id = $1 AND is_active = true LIMIT 1`, [churchId]);
         await queryPg(`
           INSERT INTO family_servants (id, family_id, servant_id, academic_year_id, role_in_family, stage)
-          VALUES ($1, $2, $3, 'ay-2026-2027', $4, $5)
+          VALUES ($1, $2, $3, $4, $5, $6)
           ON CONFLICT (id) DO NOTHING
         `, [
           fsId,
           data.assigned_family_id,
           sId,
+          activeAy?.id || 'ay-2026-2027',
           data.role === 'family_leader' ? 'أمين أسرة' : 'خادم',
           data.assigned_stage?.trim() || null,
         ]);
@@ -355,13 +379,14 @@ export async function changeUserPasswordPg(userId: string, currentPass: string, 
 // --------------------------------------------------------------------
 // 3. Join Requests & Public Registration Approval
 // --------------------------------------------------------------------
-export async function getJoinRequestsPg(): Promise<JoinRequest[]> {
+export async function getJoinRequestsPg(churchId: string = 'church-sandbees'): Promise<JoinRequest[]> {
   const rows = await queryPg(`
     SELECT r.*, f.name as requested_family_name
     FROM join_requests r
     LEFT JOIN families f ON r.requested_family_id = f.id
+    WHERE r.church_id = $1
     ORDER BY r.created_at DESC
-  `);
+  `, [churchId]);
   return rows.map(r => ({
     ...r,
     requested_family_name: r.requested_family_name || 'عام / لم تحدد',
@@ -392,7 +417,9 @@ export async function createJoinRequestPg(data: {
   address?: string;
   birthDate?: string;
   notes?: string;
+  churchId?: string;
 }): Promise<JoinRequest> {
+  const churchId = data.churchId || 'church-sandbees';
   const id = `req-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   const rawPass = data.password?.trim() || 'George-O229';
   const passwordHash = await hashPassword(rawPass);
@@ -400,8 +427,8 @@ export async function createJoinRequestPg(data: {
   await queryPg(`
     INSERT INTO join_requests (
       id, full_name, phone, email, password_hash, requested_role, requested_family_id, requested_stage,
-      confession_father, national_id, job_or_study, address, birth_date, notes, status
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'pending')
+      confession_father, national_id, job_or_study, address, birth_date, notes, status, church_id
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'pending', $15)
   `, [
     id,
     data.fullName.trim(),
@@ -417,6 +444,7 @@ export async function createJoinRequestPg(data: {
     data.address?.trim() || null,
     data.birthDate || null,
     data.notes?.trim() || null,
+    churchId,
   ]);
 
   const savedReq = await getJoinRequestByIdPg(id);
@@ -490,6 +518,8 @@ export async function approveJoinRequestPg(
       ? (req.password_hash.startsWith('$2') ? req.password_hash : await hashPassword(req.password_hash))
       : await hashPassword('George-O229');
 
+    const reqChurchId = (req as any).church_id || 'church-sandbees';
+
     if (userRow) {
       await client.query(`
         UPDATE users
@@ -499,9 +529,10 @@ export async function approveJoinRequestPg(
             assigned_stage = COALESCE($4, assigned_stage),
             confession_father = COALESCE($5, confession_father),
             password_hash = COALESCE($6, password_hash),
+            church_id = $7,
             is_active = true,
             updated_at = now()
-        WHERE id = $7
+        WHERE id = $8
       `, [
         req.full_name,
         req.requested_role,
@@ -509,19 +540,21 @@ export async function approveJoinRequestPg(
         req.requested_stage || null,
         req.confession_father || null,
         finalPassHash,
+        reqChurchId,
         userId,
       ]);
     } else {
       userId = `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
       await client.query(`
-        INSERT INTO users (id, email, full_name, phone, role, assigned_family_id, assigned_stage, confession_father, password_hash, is_active)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)
+        INSERT INTO users (id, email, full_name, phone, role, church_id, is_super_admin, assigned_family_id, assigned_stage, confession_father, password_hash, is_active)
+        VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8, $9, $10, true)
       `, [
         userId,
         req.email || `${req.phone}@organa.eg`,
         req.full_name,
         req.phone,
         req.requested_role,
+        reqChurchId,
         req.requested_family_id || null,
         req.requested_stage || null,
         req.confession_father || null,
@@ -531,14 +564,14 @@ export async function approveJoinRequestPg(
 
     // 3. Upsert servant profile if role is servant or family_leader
     if (req.requested_role === 'servant' || req.requested_role === 'family_leader') {
-      const servantRow = (await client.query(`SELECT id FROM servants WHERE phone = $1`, [req.phone])).rows[0];
+      const servantRow = (await client.query(`SELECT id FROM servants WHERE phone = $1 AND church_id = $2`, [req.phone, reqChurchId])).rows[0];
       let servantId = servantRow?.id;
 
       if (!servantRow) {
         servantId = `srv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
         await client.query(`
-          INSERT INTO servants (id, user_id, full_name, phone, national_id, confession_father, job_or_study, joining_date, is_active, notes, assigned_stage)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_DATE, true, $8, $9)
+          INSERT INTO servants (id, user_id, full_name, phone, national_id, confession_father, job_or_study, joining_date, is_active, notes, assigned_stage, church_id)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_DATE, true, $8, $9, $10)
         `, [
           servantId,
           userId,
@@ -549,6 +582,7 @@ export async function approveJoinRequestPg(
           req.job_or_study || null,
           req.notes || null,
           req.requested_stage || null,
+          reqChurchId,
         ]);
       } else {
         await client.query(`
@@ -608,13 +642,14 @@ export async function rejectJoinRequestPg(
 // --------------------------------------------------------------------
 // 4. Families
 // --------------------------------------------------------------------
-export async function getFamiliesPg(): Promise<Family[]> {
+export async function getFamiliesPg(churchId: string = 'church-sandbees'): Promise<Family[]> {
   const rows = await queryPg(`
     SELECT f.*, u.full_name as leader_name, u.phone as leader_phone
     FROM families f
     LEFT JOIN users u ON f.leader_id = u.id
+    WHERE f.church_id = $1
     ORDER BY f.id ASC
-  `);
+  `, [churchId]);
   return rows.map(r => ({
     ...r,
     stages: getStagesForFamily(r.id, r.name, r.stages),
@@ -649,14 +684,20 @@ export async function createFamilyPg(data: {
   description?: string;
   color_code?: string;
   stages?: string[];
+  church_id?: string;
 }): Promise<Family> {
+  const churchId = data.church_id || 'church-sandbees';
   const id = `fam-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-  const academicYearId = data.academic_year_id || 'ay-2026-2027';
+  let academicYearId = data.academic_year_id;
+  if (!academicYearId) {
+    const ay = await queryOnePg(`SELECT id FROM academic_years WHERE church_id = $1 AND is_active = true LIMIT 1`, [churchId]);
+    academicYearId = ay?.id || 'ay-2026-2027';
+  }
   const stages = data.stages || getStagesForFamily(id, data.name);
 
   await queryPg(`
-    INSERT INTO families (id, name, type, leader_id, academic_year_id, meeting_day, meeting_time, location, description, color_code, stages, created_at, updated_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
+    INSERT INTO families (id, name, type, leader_id, academic_year_id, meeting_day, meeting_time, location, description, color_code, stages, church_id, created_at, updated_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
   `, [
     id,
     data.name.trim(),
@@ -669,6 +710,7 @@ export async function createFamilyPg(data: {
     data.description || null,
     data.color_code || '#702C3B',
     stages,
+    churchId,
   ]);
 
   return (await getFamilyByIdPg(id))!;
@@ -710,7 +752,7 @@ export async function updateFamilyPg(
 // --------------------------------------------------------------------
 // 5. Servants Management
 // --------------------------------------------------------------------
-export async function getServantsPg(familyId?: string): Promise<Servant[]> {
+export async function getServantsPg(familyId?: string, churchId: string = 'church-sandbees'): Promise<Servant[]> {
   const sql = `
     SELECT 
       s.id,
@@ -738,10 +780,11 @@ export async function getServantsPg(familyId?: string): Promise<Servant[]> {
     LEFT JOIN users u ON (s.user_id = u.id OR s.phone = u.phone)
     LEFT JOIN family_servants fs ON s.id = fs.servant_id
     LEFT JOIN families f ON (fs.family_id = f.id OR u.assigned_family_id = f.id)
+    WHERE s.church_id = $1
     GROUP BY s.id, u.id, u.full_name, u.phone, u.confession_father, u.assigned_stage
     ORDER BY COALESCE(u.full_name, s.full_name) ASC
   `;
-  const rows = await queryPg(sql);
+  const rows = await queryPg(sql, [churchId]);
 
   let result: Servant[] = rows.map((r: any) => {
     const famsInfo: Array<{ id: string; name: string; role?: string; stage?: string }> = Array.isArray(r.families_info) ? r.families_info : [];
@@ -782,7 +825,7 @@ export async function getServantsPg(familyId?: string): Promise<Servant[]> {
   return result;
 }
 
-export async function getServantsPastoralOverviewPg(familyId?: string): Promise<{
+export async function getServantsPastoralOverviewPg(familyId?: string, churchId: string = 'church-sandbees'): Promise<{
   servants: Array<{
     id: string;
     full_name: string;
@@ -850,9 +893,9 @@ export async function getServantsPastoralOverviewPg(familyId?: string): Promise<
       ORDER BY m.date DESC, sa.recorded_at DESC
       LIMIT 1
     ) latest_att ON true
-    WHERE s.is_active = true
+    WHERE s.is_active = true AND s.church_id = $1
   `;
-  const params: any[] = [];
+  const params: any[] = [churchId];
   if (familyId) {
     params.push(familyId);
     sql += ` AND fs.family_id = $${params.length}`;
@@ -913,7 +956,9 @@ export async function createServantPg(data: {
   national_id?: string;
   job_or_study?: string;
   notes?: string;
+  church_id?: string;
 }): Promise<Servant> {
+  const churchId = data.church_id || 'church-sandbees';
   const rawPhone = data.phone.trim();
   const cleanPhone = normalizePhone(rawPhone) || rawPhone;
   const targetFamilyId = data.family_id || (Array.isArray((data as any).family_ids) ? (data as any).family_ids[0] : undefined);
@@ -928,20 +973,21 @@ export async function createServantPg(data: {
   if (existingUser) {
     userId = existingUser.id;
     await queryPg(
-      `UPDATE users SET assigned_family_id = COALESCE($1, assigned_family_id), assigned_stage = COALESCE($2, assigned_stage) WHERE id = $3`,
-      [targetFamilyId || null, data.assigned_stage?.trim() || null, userId]
+      `UPDATE users SET assigned_family_id = COALESCE($1, assigned_family_id), assigned_stage = COALESCE($2, assigned_stage), church_id = $3 WHERE id = $4`,
+      [targetFamilyId || null, data.assigned_stage?.trim() || null, churchId, userId]
     );
   } else {
     userId = `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const defaultHash = await hashPassword('George-O229');
     await queryPg(`
-      INSERT INTO users (id, email, full_name, phone, role, assigned_family_id, assigned_stage, confession_father, password_hash, is_active)
-      VALUES ($1, $2, $3, $4, 'servant', $5, $6, $7, $8, true)
+      INSERT INTO users (id, email, full_name, phone, role, church_id, is_super_admin, assigned_family_id, assigned_stage, confession_father, password_hash, is_active)
+      VALUES ($1, $2, $3, $4, 'servant', $5, false, $6, $7, $8, $9, true)
     `, [
       userId,
       `${cleanPhone}@organa.eg`,
       data.full_name.trim(),
       cleanPhone,
+      churchId,
       targetFamilyId || null,
       data.assigned_stage?.trim() || null,
       data.confession_father?.trim() || null,
@@ -952,8 +998,8 @@ export async function createServantPg(data: {
   // 2. Insert into servants table with user_id linked
   const id = `srv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   await queryPg(`
-    INSERT INTO servants (id, full_name, phone, national_id, confession_father, job_or_study, joining_date, is_active, notes, assigned_stage, user_id)
-    VALUES ($1, $2, $3, $4, $5, $6, CURRENT_DATE, true, $7, $8, $9)
+    INSERT INTO servants (id, full_name, phone, national_id, confession_father, job_or_study, joining_date, is_active, notes, assigned_stage, user_id, church_id)
+    VALUES ($1, $2, $3, $4, $5, $6, CURRENT_DATE, true, $7, $8, $9, $10)
   `, [
     id,
     data.full_name.trim(),
@@ -964,6 +1010,7 @@ export async function createServantPg(data: {
     data.notes?.trim() || null,
     data.assigned_stage?.trim() || null,
     userId,
+    churchId,
   ]);
 
   // 3. Assign to family
@@ -1154,7 +1201,7 @@ export async function deleteServantPg(id: string): Promise<boolean> {
 // --------------------------------------------------------------------
 // 6. Served Members Management
 // --------------------------------------------------------------------
-export async function getServedMembersPg(familyId?: string, search?: string): Promise<ServedMember[]> {
+export async function getServedMembersPg(familyId?: string, search?: string, churchId: string = 'church-sandbees'): Promise<ServedMember[]> {
   let sql = `
     SELECT m.*, f.name as family_name, s.full_name as assigned_servant_name,
       COALESCE(att.total_recorded, 0) as total_recorded,
@@ -1196,9 +1243,9 @@ export async function getServedMembersPg(familyId?: string, search?: string): Pr
       JOIN meetings m2 ON ma.meeting_id = m2.id
       WHERE ma.member_id = m.id
     ) att ON true
-    WHERE 1=1
+    WHERE m.church_id = $1
   `;
-  const params: any[] = [];
+  const params: any[] = [churchId];
   if (familyId) {
     params.push(familyId);
     sql += ` AND m.current_family_id = $${params.length}`;
@@ -1314,7 +1361,9 @@ export async function createServedMemberPg(data: {
   academic_year_or_job?: string;
   notes?: string;
   photo_url?: string;
+  church_id?: string;
 }): Promise<ServedMember> {
+  const churchId = data.church_id || 'church-sandbees';
   const id = `mem-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   const stageVal = data.stage?.trim() || 'عام';
 
@@ -1324,10 +1373,10 @@ export async function createServedMemberPg(data: {
     const prefix = getMemberInitialsPrefix(data.full_name, data.guardian_name);
     const latest = await queryOnePg<{ code: string }>(`
       SELECT code FROM served_members 
-      WHERE code LIKE $1 
+      WHERE code LIKE $1 AND church_id = $2
       ORDER BY code DESC 
       LIMIT 1
-    `, [`${prefix}%`]);
+    `, [`${prefix}%`, churchId]);
     let nextNum = 1;
     if (latest?.code && latest.code.startsWith(prefix)) {
       const numPart = latest.code.replace(prefix, '');
@@ -1363,11 +1412,11 @@ export async function createServedMemberPg(data: {
     INSERT INTO served_members (
       id, code, full_name, gender, birth_date, stage, current_family_id, assigned_servant_id,
       guardian_name, guardian_phone, guardian_relationship, phone, address,
-      confession_father, national_id, academic_year_or_job, is_active, notes, photo_url
+      confession_father, national_id, academic_year_or_job, is_active, notes, photo_url, church_id
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8,
       $9, $10, $11, $12, $13,
-      $14, $15, $16, true, $17, $18
+      $14, $15, $16, true, $17, $18, $19
     )
   `, [
     id,
@@ -1388,6 +1437,7 @@ export async function createServedMemberPg(data: {
     data.academic_year_or_job?.trim() || null,
     data.notes?.trim() || null,
     data.photo_url?.trim() || null,
+    churchId,
   ]);
 
   return (await getMemberByIdPg(id))!;
@@ -1459,14 +1509,14 @@ export async function deleteServedMemberPg(id: string): Promise<boolean> {
 // --------------------------------------------------------------------
 // 7. Meetings & Attendance
 // --------------------------------------------------------------------
-export async function getMeetingsPg(familyId?: string, date?: string): Promise<Meeting[]> {
+export async function getMeetingsPg(familyId?: string, date?: string, churchId: string = 'church-sandbees'): Promise<Meeting[]> {
   let sql = `
     SELECT m.*, m.date::text as date_str, f.name as family_name, f.color_code as family_color
     FROM meetings m
     JOIN families f ON m.family_id = f.id
-    WHERE 1=1
+    WHERE m.church_id = $1
   `;
-  const params: any[] = [];
+  const params: any[] = [churchId];
   if (familyId) {
     params.push(familyId);
     sql += ` AND m.family_id = $${params.length}`;
@@ -1494,7 +1544,9 @@ export async function createMeetingPg(data: {
   end_time?: string;
   notes?: string;
   status?: string;
+  church_id?: string;
 }): Promise<Meeting> {
+  const churchId = data.church_id || 'church-sandbees';
   const dateStr = String(data.date).split('T')[0];
   const existing = await queryOnePg(`
     SELECT m.*, m.date::text as date_str, f.name as family_name, f.color_code as family_color
@@ -1510,15 +1562,18 @@ export async function createMeetingPg(data: {
     };
   }
 
+  const activeAy = await queryOnePg(`SELECT id FROM academic_years WHERE church_id = $1 AND is_active = true LIMIT 1`, [churchId]);
+  const ayId = activeAy?.id || 'ay-2026-2027';
   const id = `mtg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   const title = data.title || `لقاء الجمعة (${dateStr})`;
   await queryPg(`
     INSERT INTO meetings (
-      id, family_id, academic_year_id, date, title, lesson_title, lesson_topic, start_time, end_time, status, notes
-    ) VALUES ($1, $2, 'ay-2026-2027', $3, $4, $5, $6, $7, $8, $9, $10)
+      id, family_id, academic_year_id, date, title, lesson_title, lesson_topic, start_time, end_time, status, notes, church_id
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
   `, [
     id,
     data.family_id,
+    ayId,
     dateStr,
     title,
     data.lesson_title || null,
@@ -1527,6 +1582,7 @@ export async function createMeetingPg(data: {
     data.end_time || '19:00',
     data.status || 'scheduled',
     data.notes || null,
+    churchId,
   ]);
 
   const meeting = await queryOnePg(`
@@ -1902,8 +1958,10 @@ export async function getAbsenceAlertsPg(filters?: {
   academicYearId?: string;
   riskCategory?: string;
   priority?: string;
+  churchId?: string;
 }): Promise<AbsenceAlert[]> {
   await ensurePhase2SchemaPg();
+  const churchId = filters?.churchId || 'church-sandbees';
   let sql = `
     SELECT aa.*, 
            sm.full_name as member_name, 
@@ -1915,9 +1973,9 @@ export async function getAbsenceAlertsPg(filters?: {
     JOIN families f ON aa.family_id = f.id
     LEFT JOIN servants s ON aa.assigned_servant_id = s.id
     LEFT JOIN servants sugg_s ON aa.suggested_servant_id = sugg_s.id
-    WHERE 1=1
+    WHERE f.church_id = $1
   `;
-  const params: any[] = [];
+  const params: any[] = [churchId];
   if (filters?.familyId) {
     params.push(filters.familyId);
     sql += ` AND aa.family_id = $${params.length}`;
@@ -1955,16 +2013,17 @@ export async function updateAbsenceAlertStatusPg(alertId: string, status: string
 // --------------------------------------------------------------------
 // 9. Notifications & Pastoral Care Broadcasts
 // --------------------------------------------------------------------
-export async function getNotificationsPg(userId?: string, familyId?: string, includeAllForAdmin?: boolean): Promise<ChurchNotification[]> {
+export async function getNotificationsPg(userId?: string, familyId?: string, includeAllForAdmin?: boolean, churchId: string = 'church-sandbees'): Promise<ChurchNotification[]> {
   let sql: string;
-  const params: any[] = [];
+  const params: any[] = [churchId];
 
   if (includeAllForAdmin) {
-    sql = `SELECT * FROM notifications ORDER BY created_at DESC LIMIT 50`;
+    sql = `SELECT * FROM notifications WHERE church_id = $1 ORDER BY created_at DESC LIMIT 50`;
   } else {
     sql = `
       SELECT * FROM notifications
-      WHERE target_type = 'all'
+      WHERE church_id = $1 AND (
+        target_type = 'all'
     `;
     if (userId) {
       params.push(userId);
@@ -1978,7 +2037,7 @@ export async function getNotificationsPg(userId?: string, familyId?: string, inc
       params.push(familyId);
       sql += ` OR (target_type = 'family' AND target_id = $${params.length})`;
     }
-    sql += ` ORDER BY created_at DESC LIMIT 50`;
+    sql += ` ) ORDER BY created_at DESC LIMIT 50`;
   }
 
   const rows = await queryPg(sql, params);
@@ -1998,11 +2057,13 @@ export async function createNotificationPg(data: {
   title: string;
   message: string;
   type?: 'priest_broadcast' | 'tuesday_prep' | 'servant_absence' | 'general';
+  church_id?: string;
 }): Promise<ChurchNotification> {
+  const churchId = data.church_id || 'church-sandbees';
   const id = `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   await queryPg(`
-    INSERT INTO notifications (id, target_type, target_id, sender_id, sender_name, sender_role, title, message, type, is_read, created_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, false, now())
+    INSERT INTO notifications (id, target_type, target_id, sender_id, sender_name, sender_role, title, message, type, is_read, church_id, created_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, false, $10, now())
   `, [
     id,
     data.target_type || 'all',
@@ -2013,6 +2074,7 @@ export async function createNotificationPg(data: {
     data.title,
     data.message,
     data.type || 'general',
+    churchId,
   ]);
 
   const row = await queryOnePg(`SELECT * FROM notifications WHERE id = $1`, [id]);
@@ -2033,14 +2095,14 @@ export async function deleteNotificationPg(id: string): Promise<boolean> {
   return true;
 }
 
-export async function sendTuesdayNotebookReminderPg(senderName: string = 'إدارة الأبلكيشن'): Promise<ChurchNotification> {
+export async function sendTuesdayNotebookReminderPg(senderName: string = 'إدارة الأبلكيشن', churchId: string = 'church-sandbees'): Promise<ChurchNotification> {
   // Server-side Deduplication: Ensure only ONE Tuesday reminder exists per week (last 5 days)
   const existing = await queryOnePg<ChurchNotification>(`
     SELECT * FROM notifications 
-    WHERE type = 'tuesday_prep' AND created_at >= (now() - interval '5 days')
+    WHERE type = 'tuesday_prep' AND church_id = $1 AND created_at >= (now() - interval '5 days')
     ORDER BY created_at DESC 
     LIMIT 1
-  `);
+  `, [churchId]);
   if (existing) {
     return existing;
   }
@@ -2052,6 +2114,7 @@ export async function sendTuesdayNotebookReminderPg(senderName: string = 'إدا
     title: 'تذكير تحضير الكشكول 📓',
     message: 'برجاء التأكيد من التحضير وارسال الكشكول في الموعد المحدد.',
     type: 'tuesday_prep',
+    church_id: churchId,
   });
 }
 
@@ -2088,14 +2151,15 @@ export async function sendServantAbsenceNotificationPg(servantId: string): Promi
 // --------------------------------------------------------------------
 // 10. Weekly Reports (الكشاكيل)
 // --------------------------------------------------------------------
-export async function getWeeklyReportsPg(filters?: { familyId?: string; status?: string }): Promise<any[]> {
+export async function getWeeklyReportsPg(filters?: { familyId?: string; status?: string; churchId?: string }): Promise<any[]> {
+  const churchId = filters?.churchId || 'church-sandbees';
   let sql = `
     SELECT wr.*, f.name as family_name, f.color_code as family_color
     FROM weekly_reports wr
     JOIN families f ON wr.family_id = f.id
-    WHERE 1=1
+    WHERE f.church_id = $1
   `;
-  const params: any[] = [];
+  const params: any[] = [churchId];
   if (filters?.familyId) {
     params.push(filters.familyId);
     sql += ` AND wr.family_id = $${params.length}`;
@@ -2182,12 +2246,12 @@ export async function reviewWeeklyReportPg(id: string, status: string, reviewNot
 // --------------------------------------------------------------------
 // 11. High-Performance Dashboard Aggregations (Multi-Role Real-Time)
 // --------------------------------------------------------------------
-export async function getDashboardDataPg(role: string = 'admin', familyId?: string, servantId?: string) {
+export async function getDashboardDataPg(role: string = 'admin', familyId?: string, servantId?: string, churchId: string = 'church-sandbees') {
   const [fCount, sCount, mCount, mtgCount] = await Promise.all([
-    queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM families`),
-    queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM servants WHERE is_active = true`),
-    queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM served_members WHERE is_active = true`),
-    queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM meetings`),
+    queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM families WHERE church_id = $1`, [churchId]),
+    queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM servants WHERE is_active = true AND church_id = $1`, [churchId]),
+    queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM served_members WHERE is_active = true AND church_id = $1`, [churchId]),
+    queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM meetings WHERE church_id = $1`, [churchId]),
   ]);
 
   const reports = await queryOnePg<{
@@ -2197,12 +2261,14 @@ export async function getDashboardDataPg(role: string = 'admin', familyId?: stri
     returned: string;
   }>(`
     SELECT
-      COUNT(CASE WHEN status IN ('submitted', 'under_review', 'approved') THEN 1 END) as submitted,
-      COUNT(CASE WHEN status IN ('submitted', 'under_review') THEN 1 END) as awaiting,
-      COUNT(CASE WHEN status = 'approved' THEN 1 END) as approved,
-      COUNT(CASE WHEN status = 'returned_for_corrections' THEN 1 END) as returned
-    FROM weekly_reports
-  `);
+      COUNT(CASE WHEN wr.status IN ('submitted', 'under_review', 'approved') THEN 1 END) as submitted,
+      COUNT(CASE WHEN wr.status IN ('submitted', 'under_review') THEN 1 END) as awaiting,
+      COUNT(CASE WHEN wr.status = 'approved' THEN 1 END) as approved,
+      COUNT(CASE WHEN wr.status = 'returned_for_corrections' THEN 1 END) as returned
+    FROM weekly_reports wr
+    JOIN families f ON wr.family_id = f.id
+    WHERE f.church_id = $1
+  `, [churchId]);
 
   const attAgg = await queryOnePg<{
     present: string;
@@ -2210,11 +2276,13 @@ export async function getDashboardDataPg(role: string = 'admin', familyId?: stri
     excused: string;
   }>(`
     SELECT
-      COUNT(CASE WHEN status = 'present' THEN 1 END) as present,
-      COUNT(CASE WHEN status = 'absent' THEN 1 END) as absent,
-      COUNT(CASE WHEN status = 'excused' THEN 1 END) as excused
-    FROM meeting_attendance
-  `);
+      COUNT(CASE WHEN ma.status = 'present' THEN 1 END) as present,
+      COUNT(CASE WHEN ma.status = 'absent' THEN 1 END) as absent,
+      COUNT(CASE WHEN ma.status = 'excused' THEN 1 END) as excused
+    FROM meeting_attendance ma
+    JOIN meetings m ON ma.meeting_id = m.id
+    WHERE m.church_id = $1
+  `, [churchId]);
 
   const present = Number(attAgg?.present || 0);
   const absent = Number(attAgg?.absent || 0);
@@ -2230,8 +2298,9 @@ export async function getDashboardDataPg(role: string = 'admin', familyId?: stri
            (SELECT COUNT(*) FROM absence_alerts WHERE family_id = f.id AND status = 'pending_followup') as open_alerts,
            (SELECT COUNT(*) FROM meetings WHERE family_id = f.id AND status = 'completed') as completed_meetings
     FROM families f
+    WHERE f.church_id = $1
     ORDER BY f.id ASC
-  `);
+  `, [churchId]);
 
   // Urgent high-risk pastoral cases for Priest and Admin
   const urgentCases = await queryPg(`
@@ -2243,27 +2312,29 @@ export async function getDashboardDataPg(role: string = 'admin', familyId?: stri
     JOIN served_members m ON a.member_id = m.id
     LEFT JOIN families f ON a.family_id = f.id
     LEFT JOIN servants s ON a.assigned_servant_id = s.id
-    WHERE a.status = 'pending_followup'
+    WHERE a.status = 'pending_followup' AND m.church_id = $1
     ORDER BY a.priority_score DESC, a.consecutive_absences_count DESC
     LIMIT 10
-  `);
+  `, [churchId]);
 
   const pendingRequests = await queryOnePg<{ c: string }>(`
-    SELECT COUNT(*) as c FROM join_requests WHERE status = 'pending'
-  `);
+    SELECT COUNT(*) as c FROM join_requests WHERE status = 'pending' AND church_id = $1
+  `, [churchId]);
 
   const alertsCount = await queryOnePg<{ c: string }>(`
-    SELECT COUNT(*) as c FROM absence_alerts WHERE status = 'pending_followup'
-  `);
+    SELECT COUNT(*) as c FROM absence_alerts aa
+    JOIN served_members sm ON aa.member_id = sm.id
+    WHERE aa.status = 'pending_followup' AND sm.church_id = $1
+  `, [churchId]);
 
   // Pending reports for Secretary/Priest
   const pendingReports = await queryPg(`
     SELECT wr.*, f.name as family_name, wr.submitted_by as submitted_by_name
     FROM weekly_reports wr
     JOIN families f ON wr.family_id = f.id
-    WHERE wr.status IN ('submitted', 'under_review')
+    WHERE wr.status IN ('submitted', 'under_review') AND f.church_id = $1
     ORDER BY wr.submitted_at DESC NULLS LAST
-  `);
+  `, [churchId]);
 
   // Notebook followup per family for Secretary
   const notebookFollowup = await queryPg(`
@@ -2277,8 +2348,9 @@ export async function getDashboardDataPg(role: string = 'admin', familyId?: stri
            (SELECT meeting_date FROM weekly_reports wr WHERE wr.family_id = f.id ORDER BY wr.meeting_date DESC LIMIT 1) as last_report_date
     FROM families f
     LEFT JOIN users u ON f.leader_id = u.id
+    WHERE f.church_id = $1
     ORDER BY f.id ASC
-  `);
+  `, [churchId]);
 
   // For family_leader specific queries:
   let famData = null;
@@ -2420,15 +2492,15 @@ export async function getDashboardDataPg(role: string = 'admin', familyId?: stri
 // --------------------------------------------------------------------
 // 12. Followup Tasks Management
 // --------------------------------------------------------------------
-export async function getFollowupTasksPg(servantId?: string): Promise<any[]> {
+export async function getFollowupTasksPg(servantId?: string, churchId: string = 'church-sandbees'): Promise<any[]> {
   let sql = `
     SELECT ft.*, sm.full_name as member_name, sm.phone as member_phone,
            sm.guardian_name, sm.guardian_phone
     FROM followup_tasks ft
     LEFT JOIN served_members sm ON ft.member_id = sm.id
-    WHERE 1=1
+    WHERE sm.church_id = $1
   `;
-  const params: any[] = [];
+  const params: any[] = [churchId];
   if (servantId) {
     params.push(servantId);
     sql += ` AND ft.servant_id = $${params.length}`;
@@ -2494,10 +2566,10 @@ export async function logAuditActionPg(
 // ====================================================================
 // 14. Academic Years Management (إدارة الأعوام الكنسية)
 // ====================================================================
-export async function getAcademicYearsPg(): Promise<AcademicYear[]> {
+export async function getAcademicYearsPg(churchId: string = 'church-sandbees'): Promise<AcademicYear[]> {
   const rows = await queryPg(`
-    SELECT * FROM academic_years ORDER BY start_date DESC
-  `);
+    SELECT * FROM academic_years WHERE church_id = $1 ORDER BY start_date DESC
+  `, [churchId]);
   return rows.map((r: any) => ({
     id: r.id,
     name: r.name,
@@ -2510,8 +2582,8 @@ export async function getAcademicYearsPg(): Promise<AcademicYear[]> {
   }));
 }
 
-export async function getActiveAcademicYearPg(): Promise<AcademicYear | null> {
-  const years = await getAcademicYearsPg();
+export async function getActiveAcademicYearPg(churchId: string = 'church-sandbees'): Promise<AcademicYear | null> {
+  const years = await getAcademicYearsPg(churchId);
   return years.find(y => y.is_active) || years[0] || null;
 }
 
@@ -2519,25 +2591,28 @@ export async function createAcademicYearPg(
   name: string,
   startDate: string,
   endDate: string,
-  actor?: { id: string; name: string; role: string }
+  actor?: { id: string; name: string; role: string },
+  churchId: string = 'church-sandbees'
 ): Promise<AcademicYear> {
   const cleanName = name.trim();
-  const id = `ay-${cleanName.replace(/[^0-9]/g, '-')}`;
+  const id = churchId === 'church-sandbees'
+    ? `ay-${cleanName.replace(/[^0-9]/g, '-')}`
+    : `ay-${churchId}-${cleanName.replace(/[^0-9]/g, '-')}`;
   await queryPg(`
-    INSERT INTO academic_years (id, name, start_date, end_date, is_active, is_archived, created_at, updated_at)
-    VALUES ($1, $2, $3, $4, false, false, now(), now())
+    INSERT INTO academic_years (id, name, start_date, end_date, is_active, is_archived, church_id, created_at, updated_at)
+    VALUES ($1, $2, $3, $4, false, false, $5, now(), now())
     ON CONFLICT (id) DO UPDATE SET
       name = EXCLUDED.name,
       start_date = EXCLUDED.start_date,
       end_date = EXCLUDED.end_date,
       updated_at = now()
-  `, [id, cleanName, startDate, endDate]);
+  `, [id, cleanName, startDate, endDate, churchId]);
 
   if (actor) {
     await logAuditActionPg(actor, 'CREATE_ACADEMIC_YEAR', 'academic_years', id, `إنشاء عام كنسي جديد: ${cleanName}`);
   }
 
-  const all = await getAcademicYearsPg();
+  const all = await getAcademicYearsPg(churchId);
   return all.find(y => y.id === id)!;
 }
 
@@ -4444,7 +4519,9 @@ export async function getPastoralVisitationsPg(options?: {
   dateFrom?: string;
   dateTo?: string;
   limit?: number;
+  churchId?: string;
 }): Promise<any[]> {
+  const churchId = options?.churchId || 'church-sandbees';
   let sql = `
     SELECT 
       pv.*,
@@ -4459,9 +4536,9 @@ export async function getPastoralVisitationsPg(options?: {
     FROM pastoral_visitations pv
     JOIN served_members sm ON pv.member_id = sm.id
     LEFT JOIN families f ON pv.family_id = f.id OR sm.current_family_id = f.id
-    WHERE 1=1
+    WHERE sm.church_id = $1
   `;
-  const params: any[] = [];
+  const params: any[] = [churchId];
 
   if (options?.familyId && options.familyId !== 'all') {
     params.push(options.familyId);

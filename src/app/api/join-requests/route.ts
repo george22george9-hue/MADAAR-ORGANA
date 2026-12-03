@@ -1,16 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getJoinRequests, createJoinRequest } from '@/lib/services/organa-service';
 import { isNeonConfigured, getJoinRequestsPg, createJoinRequestPg } from '@/lib/services/neon-service';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status') || undefined;
 
     if (isNeonConfigured()) {
-      let requests = await getJoinRequestsPg();
+      let requests = await getJoinRequestsPg(churchId);
       if (status) {
         requests = requests.filter(r => r.status === status);
       }
@@ -45,6 +48,7 @@ export async function POST(request: NextRequest) {
         address: body.address,
         birthDate: body.birthDate || body.birth_date,
         notes: body.notes,
+        churchId: body.churchId || body.church_id || 'church-sandbees',
       });
       return NextResponse.json({ success: true, request: req });
     }

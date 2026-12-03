@@ -10,6 +10,35 @@ import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { queryOnePg } from '@/lib/db/neon';
 import { isNeonConfigured } from '@/lib/services/neon-service';
 
+export const DEFAULT_CHURCH_ID = 'church-sandbees';
+
+export function isSuperAdmin(user?: ChurchUser | null): boolean {
+  return Boolean(user && (user.is_super_admin || user.id === 'usr-admin'));
+}
+
+/**
+ * Resolves the effective church_id for the current request.
+ * Non-super-admin users are STRICTLY locked to their own church_id.
+ * Super-admin (usr-admin) can switch between churches via header/cookie/query.
+ */
+export function resolveChurchId(request: NextRequest, user?: ChurchUser | null): string {
+  const { searchParams } = new URL(request.url);
+  const requestedChurchId =
+    request.headers.get('x-church-id') ||
+    searchParams.get('churchId') ||
+    request.cookies.get('organa_church_id')?.value ||
+    null;
+
+  if (user) {
+    if (isSuperAdmin(user)) {
+      return requestedChurchId || user.church_id || DEFAULT_CHURCH_ID;
+    }
+    return user.church_id || DEFAULT_CHURCH_ID;
+  }
+
+  return requestedChurchId || DEFAULT_CHURCH_ID;
+}
+
 export interface AuthResult {
   user: ChurchUser | null;
   error?: string;
@@ -40,11 +69,16 @@ export async function authenticateRequest(request: NextRequest): Promise<AuthRes
   if (targetUserId && isNeonConfigured()) {
     try {
       const dbUser = await queryOnePg(
-        `SELECT u.id, u.email, u.full_name, u.phone, u.role, u.is_active, 
+        `SELECT u.id, u.email, u.full_name, u.phone, u.role, u.is_active,
+                COALESCE(u.church_id, 'church-sandbees') as church_id,
+                COALESCE(u.is_super_admin, false) as is_super_admin,
+                c.name_ar as church_name_ar,
+                c.service_name as church_service_name,
                 COALESCE(u.assigned_family_id, fs.family_id) as assigned_family_id, 
                 COALESCE(u.assigned_stage, fs.stage, s.assigned_stage) as assigned_stage, 
                 u.confession_father
          FROM users u
+         LEFT JOIN churches c ON c.id = COALESCE(u.church_id, 'church-sandbees')
          LEFT JOIN servants s ON (s.user_id = u.id OR s.phone = u.phone OR s.id = $1)
          LEFT JOIN family_servants fs ON fs.servant_id = s.id
          WHERE u.id = $1 OR s.id = $1

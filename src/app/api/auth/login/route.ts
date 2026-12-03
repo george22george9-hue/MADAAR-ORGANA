@@ -31,7 +31,14 @@ export async function POST(request: NextRequest) {
 
     if (isNeonConfigured()) {
       user = await queryOnePg(
-        `SELECT * FROM users WHERE phone = $1 OR phone = $2 OR LOWER(email) = LOWER($1)`,
+        `SELECT u.*,
+                COALESCE(u.church_id, 'church-sandbees') as church_id,
+                COALESCE(u.is_super_admin, false) as is_super_admin,
+                c.name_ar as church_name_ar,
+                c.service_name as church_service_name
+         FROM users u
+         LEFT JOIN churches c ON c.id = COALESCE(u.church_id, 'church-sandbees')
+         WHERE u.phone = $1 OR u.phone = $2 OR LOWER(u.email) = LOWER($1)`,
         [term, cleanTerm || term]
       );
     } else {

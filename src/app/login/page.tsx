@@ -84,6 +84,9 @@ export default function LoginPage() {
   const [formPendingNotice, setFormPendingNotice] = useState<string | null>(null);
 
   // Registration State (Join Request)
+  const [publicChurches, setPublicChurches] = useState<Array<{ id: string; name_ar: string; service_name: string }>>([]);
+  const [regChurchId, setRegChurchId] = useState('church-sandbees');
+  const [churchFamilies, setChurchFamilies] = useState<Array<{ id: string; name: string }>>(CHURCH_FAMILIES);
   const [regFullName, setRegFullName] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -95,6 +98,38 @@ export default function LoginPage() {
   const [regSubmitting, setRegSubmitting] = useState(false);
   const [regSuccessMessage, setRegSuccessMessage] = useState<string | null>(null);
   const [regErrorMessage, setRegErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('/api/churches?public=1')
+      .then(r => r.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.churches) && data.churches.length > 0) {
+          setPublicChurches(data.churches);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetch(`/api/families?churchId=${encodeURIComponent(regChurchId)}`)
+      .then(r => r.json())
+      .then(data => {
+        if (data.success && Array.isArray(data.families) && data.families.length > 0) {
+          setChurchFamilies(data.families);
+          setRegFamilyId(data.families[0].id);
+          const stages = getStagesForFamily(data.families[0].id, data.families[0].name, data.families[0].stages);
+          setRegStage(stages[0] || 'عام');
+        } else if (regChurchId === 'church-sandbees') {
+          setChurchFamilies(CHURCH_FAMILIES);
+          setRegFamilyId('fam-prep-boys');
+        } else {
+          setChurchFamilies([]);
+          setRegFamilyId('');
+          setRegStage('عام');
+        }
+      })
+      .catch(() => {});
+  }, [regChurchId]);
 
   // Handle Form Login Submit
   const handleFormSubmit = async (e: React.FormEvent) => {
@@ -164,9 +199,10 @@ export default function LoginPage() {
           phone: regPhone.trim(),
           email: regEmail.trim() || undefined,
           password: regPassword || 'organa2026',
-          requestedFamilyId: regFamilyId,
+          requestedFamilyId: regFamilyId || undefined,
           requestedStage: regStage,
           requestedRole: regRole,
+          churchId: regChurchId,
           notes: regNotes.trim() || undefined,
         }),
       });
@@ -175,9 +211,9 @@ export default function LoginPage() {
       if (!data.success) {
         setRegErrorMessage(data.error || 'فشل إرسال طلب الانضمام.');
       } else {
-        const familyObj = CHURCH_FAMILIES.find(f => f.id === regFamilyId);
+        const familyObj = churchFamilies.find(f => f.id === regFamilyId);
         setRegSuccessMessage(
-          `تم إرسال طلبك بنجاح! تم تسجيل طلب الانضمام لأسرة "${familyObj?.name}" بصفتك "${regRole === 'family_leader' ? 'أمين الأسرة' : 'خادم في الأسرة'}". طلبك الآن بانتظار المراجعة والاعتماد من إدارة المنظومة أو قدس أبونا الكاهن أو أمين الخدمة لتفعيل حسابك.`
+          `تم إرسال طلبك بنجاح! تم تسجيل طلب الانضمام لأسرة "${familyObj?.name || 'الخدمة'}" بصفتك "${regRole === 'family_leader' ? 'أمين الأسرة' : 'خادم في الأسرة'}". طلبك الآن بانتظار المراجعة والاعتماد من إدارة المنظومة أو قدس أبونا الكاهن أو أمين الخدمة لتفعيل حسابك.`
         );
         // Reset form
         setRegFullName('');
@@ -422,6 +458,25 @@ export default function LoginPage() {
                 </div>
 
                 {/* Choose Family */}
+                {publicChurches.length > 1 && (
+                  <div>
+                    <label className="font-bold text-[#421923] block mb-1">
+                      اختر الكنيسة / الخدمة: <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={regChurchId}
+                      onChange={(e) => setRegChurchId(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-[#EAE3E4] bg-[#FAF5F6] font-bold text-[#421923] focus:outline-none focus:border-[#702C3B]"
+                    >
+                      {publicChurches.map(c => (
+                        <option key={c.id} value={c.id}>
+                          {c.name_ar} — {c.service_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div>
                   <label className="font-bold text-[#421923] block mb-1">
                     اختر الأسرة / الفصل المراد الخدمة به: <span className="text-red-500">*</span>
@@ -438,11 +493,15 @@ export default function LoginPage() {
                       }}
                       className="w-full pr-9 pl-3 py-2.5 rounded-xl border border-[#EAE3E4] bg-[#FAF5F6] font-bold text-[#421923] focus:outline-none focus:border-[#702C3B]"
                     >
-                      {CHURCH_FAMILIES.map(fam => (
-                        <option key={fam.id} value={fam.id}>
-                          {fam.name}
-                        </option>
-                      ))}
+                      {churchFamilies.length === 0 ? (
+                        <option value="">عام / لم تُنشأ أسر بعد</option>
+                      ) : (
+                        churchFamilies.map(fam => (
+                          <option key={fam.id} value={fam.id}>
+                            {fam.name}
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                 </div>

@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMeetings, createMeeting } from '@/lib/services/organa-service';
 import { isNeonConfigured, getMeetingsPg, createMeetingPg, logAuditActionPg } from '@/lib/services/neon-service';
-import { authenticateRequest, canAccessFamily, canManageAll } from '@/lib/auth/server-auth';
+import { authenticateRequest, canAccessFamily, canManageAll, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
     if (!auth.user) {
       return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     }
+    const churchId = resolveChurchId(request, auth.user);
 
     const { searchParams } = new URL(request.url);
     const requestedFamilyId = searchParams.get('familyId') || undefined;
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
     const targetFamily = requestedFamilyId || (canManageAll(auth.user) ? undefined : auth.user.assigned_family_id || undefined);
 
     if (isNeonConfigured()) {
-      const meetings = await getMeetingsPg(targetFamily, date);
+      const meetings = await getMeetingsPg(targetFamily, date, churchId);
       return NextResponse.json({ success: true, meetings });
     }
 
@@ -70,8 +71,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (isNeonConfigured()) {
+      const churchId = resolveChurchId(request, auth.user);
       const meeting = await createMeetingPg({
         ...body,
+        church_id: churchId,
         created_by: auth.user.id,
       });
 

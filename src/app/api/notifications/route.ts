@@ -15,18 +15,21 @@ import {
 } from '@/lib/services/neon-service';
 import { sendPushToAllPg, sendPushToUserPg } from '@/lib/services/push-service';
 import { UserRole } from '@/types/organa';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId') || undefined;
     const familyId = searchParams.get('familyId') || undefined;
     const history = searchParams.get('history') === 'true';
 
     if (isNeonConfigured()) {
-      const notifications = await getNotificationsPg(userId, familyId, history);
+      const notifications = await getNotificationsPg(userId, familyId, history, churchId);
       const unreadCount = notifications.filter(n => !n.is_read).length;
       return NextResponse.json({ success: true, notifications, unreadCount });
     }
@@ -39,6 +42,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const action = body.action || 'broadcast';
 
@@ -66,7 +71,7 @@ export async function POST(request: NextRequest) {
     if (action === 'tuesday_reminder') {
       const senderName = body.senderName || 'إدارة الأبلكيشن';
       if (isNeonConfigured()) {
-        const notif = await sendTuesdayNotebookReminderPg(senderName);
+        const notif = await sendTuesdayNotebookReminderPg(senderName, churchId);
         // Deliver lock-screen push notification only if fresh (created in the last 60 seconds)
         const isFresh = notif.created_at && (Date.now() - new Date(notif.created_at).getTime() < 60000);
         if (isFresh) {
@@ -132,6 +137,7 @@ export async function POST(request: NextRequest) {
           title: directTitle,
           message: message,
           type: 'general',
+          church_id: churchId,
         });
 
         // Deliver lock-screen push notification ONLY to this specific servant
@@ -162,6 +168,7 @@ export async function POST(request: NextRequest) {
         title: enforcedTitle,
         message: message,
         type: enforcedType,
+        church_id: churchId,
       });
 
       // Deliver lock-screen push notification to all servants

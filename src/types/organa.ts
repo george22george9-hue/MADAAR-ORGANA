@@ -46,12 +46,35 @@ export interface AcademicYear {
   updated_at: string;
 }
 
+export interface Church {
+  id: string;
+  name_ar: string;
+  name_en?: string;
+  service_name: string;
+  diocese?: string;
+  address?: string;
+  logo_letter?: string;
+  primary_color?: string;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+  // Computed stats
+  families_count?: number;
+  servants_count?: number;
+  members_count?: number;
+  users_count?: number;
+}
+
 export interface ChurchUser {
   id: string;
   email: string;
   full_name: string;
   phone: string;
   role: UserRole;
+  church_id?: string;
+  is_super_admin?: boolean;
+  church_name_ar?: string;
+  church_service_name?: string;
   avatar_url?: string;
   is_active: boolean;
   assigned_family_id?: string | null; // For family_leader & servant

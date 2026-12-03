@@ -3,13 +3,14 @@ import { getFamilies, createFamily, updateFamily } from '@/lib/services/organa-s
 import { isNeonConfigured, getFamiliesPg, createFamilyPg, updateFamilyPg } from '@/lib/services/neon-service';
 import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { UserRole } from '@/types/organa';
-import { authenticateRequest } from '@/lib/auth/server-auth';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const queryRole = (searchParams.get('role') as UserRole) || 'priest';
     const effectiveRole = auth.user?.role || queryRole;
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (isNeonConfigured()) {
-      let families = await getFamiliesPg();
+      let families = await getFamiliesPg(churchId);
       if (isRestrictedRole) {
         families = families.filter(f => f.id === familyId);
       }
@@ -42,12 +43,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const actorRole = (body.actorRole as UserRole) || 'priest';
     const actor = INITIAL_PERSONAS[actorRole];
 
     if (isNeonConfigured()) {
-      const family = await createFamilyPg(body);
+      const family = await createFamilyPg({ ...body, church_id: churchId });
       return NextResponse.json({ success: true, family });
     }
 
