@@ -42,7 +42,7 @@ import { getBirthdayInfo } from '@/lib/utils/birthdays';
 import { exportFridayAttendanceSheet } from '@/lib/export/attendance-sheet';
 
 export default function MembersPage() {
-  const { currentRole, canManageAllFamilies, assignedFamilyId } = useAuth();
+  const { currentRole, canManageAllFamilies, assignedFamilyId, activeChurch } = useAuth();
   const [members, setMembers] = useState<ServedMember[]>([]);
   const [families, setFamilies] = useState<Family[]>([]);
   const [servants, setServants] = useState<Servant[]>([]);
@@ -675,8 +675,8 @@ export default function MembersPage() {
                     const bday = getBirthdayInfo(m.birth_date);
                     const isBdayNow = bday && (bday.isToday || bday.daysRemaining <= 3);
                     const msg = isBdayNow
-                      ? getBirthdayGreetingMessage(m.full_name)
-                      : getPastoralVisitationMessage(m.full_name, m.current_family_name, m.consecutive_absences || 0);
+                      ? getBirthdayGreetingMessage(m.full_name, activeChurch?.name_ar)
+                      : getPastoralVisitationMessage(m.full_name, m.current_family_name, m.consecutive_absences || 0, activeChurch?.name_ar);
                     const waUrl = getWhatsAppUrl(targetPhone, msg);
 
                     if (!waUrl) return null;

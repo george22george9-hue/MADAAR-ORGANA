@@ -12,6 +12,7 @@ import {
   markNotificationAsReadPg,
   deleteNotificationPg,
   sendTuesdayNotebookReminderPg,
+  getSystemSettingsPg,
 } from '@/lib/services/neon-service';
 import { sendPushToAllPg, sendPushToUserPg } from '@/lib/services/push-service';
 import { UserRole } from '@/types/organa';
@@ -141,8 +142,10 @@ export async function POST(request: NextRequest) {
         });
 
         // Deliver lock-screen push notification ONLY to this specific servant
+        const settings = await getSystemSettingsPg(churchId);
+        const churchLabel = settings?.church_name_ar || 'الكنيسة';
         sendPushToUserPg(targetUserId, {
-          title: `${directTitle} — مارجرجس سندبيس`,
+          title: `${directTitle} — ${churchLabel}`,
           body: message,
           url: '/alerts',
           tag: `direct-servant-${targetUserId}`,

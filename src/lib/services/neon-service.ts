@@ -460,9 +460,11 @@ export async function createJoinRequestPg(data: {
   const roleTitle = roleNameMap[data.requestedRole] || 'خادم';
   const notifMsg = `وصل طلب انضمام جديد من (${data.fullName.trim()}) بصفة [${roleTitle}] بانتظار مراجعة واعتماد الإدارة.`;
 
-  // Send in-app notification ONLY to the system administrator
-  const adminUsers = await queryPg(`SELECT id FROM users WHERE role = 'admin'`);
-  const adminIds = adminUsers.length > 0 ? adminUsers.map((u: any) => u.id) : ['usr-admin'];
+  // Send in-app notification ONLY to the system administrator(s) of this church
+  const church = await queryOnePg(`SELECT name_ar, short_name FROM churches WHERE id = $1`, [churchId]);
+  const churchLabel = church?.short_name || church?.name_ar || 'الكنيسة';
+  const adminUsers = await queryPg(`SELECT id FROM users WHERE role = 'admin' AND church_id = $1`, [churchId]);
+  const adminIds = adminUsers.map((u: any) => u.id);
   for (const adminId of adminIds) {
     createNotificationPg({
       target_type: 'user',
@@ -472,15 +474,16 @@ export async function createJoinRequestPg(data: {
       title: 'طلب انضمام جديد للخدمة 📋',
       message: notifMsg,
       type: 'general',
+      church_id: churchId,
     }).catch(console.error);
   }
 
   sendPushToAdminsPg({
-    title: '📋 طلب انضمام جديد — مارجرجس سندبيس',
+    title: `📋 طلب انضمام جديد — ${churchLabel}`,
     body: notifMsg,
     url: '/users?tab=requests',
     tag: 'new-join-request',
-  }).catch(console.error);
+  }, churchId).catch(console.error);
 
   return savedReq!;
 }
@@ -2150,7 +2153,11 @@ export async function sendServantAbsenceNotificationPg(servantId: string): Promi
   const servant = await queryOnePg(`SELECT * FROM servants WHERE id = $1`, [servantId]);
   if (!servant) return null;
 
-  const message = `سلام ونعمة أ/ ${servant.full_name}.. افتقدناك اليوم في خدمة مارجرجس بسندبيس، بنصلي تكون بكل خير ونفرح بوجودك الجمعة القادمة.`;
+  const churchId = servant.church_id || 'church-sandbees';
+  const church = await queryOnePg(`SELECT name_ar, short_name FROM churches WHERE id = $1`, [churchId]);
+  const churchLabel = church?.short_name || church?.name_ar || 'الكنيسة';
+
+  const message = `سلام ونعمة أ/ ${servant.full_name}.. افتقدناك اليوم في خدمة ${churchLabel}، بنصلي تكون بكل خير ونفرح بوجودك الجمعة القادمة.`;
   const targetUserId = servant.user_id || servant.id;
 
   const notif = await createNotificationPg({
@@ -2161,12 +2168,13 @@ export async function sendServantAbsenceNotificationPg(servantId: string): Promi
     title: 'افتقدناك اليوم في الخدمة',
     message: message,
     type: 'servant_absence',
+    church_id: churchId,
   });
 
   // Push to servant's phone screen even if closed
   if (targetUserId) {
     sendPushToUserPg(targetUserId, {
-      title: '💌 افتقدناك اليوم — مارجرجس سندبيس',
+      title: `💌 افتقدناك اليوم — ${churchLabel}`,
       body: message,
       url: '/my-attendance',
       tag: 'servant-absence',

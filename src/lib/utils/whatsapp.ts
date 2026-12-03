@@ -39,9 +39,9 @@ export function getWhatsAppUrl(phone?: string | null, message?: string): string 
 export function getPastoralVisitationMessage(
   memberName: string,
   familyName?: string,
-  absencesCount: number = 0
+  absencesCount: number = 0,
+  churchName: string = 'الكنيسة'
 ): string {
-  const churchName = 'كنيسة الشهيد العظيم مارجرجس بسندبيس';
   const famText = familyName ? ` - أسرة ${familyName}` : '';
 
   if (absencesCount >= 2) {
@@ -58,15 +58,21 @@ export function getPastoralVisitationMessage(
 /**
  * Pre-composed birthday greeting message
  */
-export function getBirthdayGreetingMessage(memberName: string): string {
-  const churchName = 'كنيسة الشهيد العظيم مارجرجس بسندبيس';
+export function getBirthdayGreetingMessage(
+  memberName: string,
+  churchName: string = 'الكنيسة'
+): string {
   return `كل سنة وانت طيب ومبارك يا (${memberName}) بمناسبة عيد ميلادك! 🎂🎉✝️\nآباء وخدام ${churchName} بيتمنولك سنة جديدة مليانة بركة وسلام ونعمة وتفوق في كل خطوة مع بابا يسوع. سنة حلوة مع يسوع ✨❤️`;
 }
 
 /**
  * Pre-composed message for servant-to-servant coordination
  */
-export function getServantCoordinationMessage(servantName: string, familyName?: string): string {
+export function getServantCoordinationMessage(
+  servantName: string,
+  familyName?: string,
+  churchName: string = 'الكنيسة'
+): string {
   const famText = familyName ? ` بأسرة (${familyName})` : '';
-  return `سلام ونعمة يا أستاذ (${servantName}) ✝️\nبتواصل معاك من كنيسة مارجرجس بسندبيس بخصوص الخدمة${famText}. طمني على أحوالك والتحضير للجمعة القادمة ربنا يعوض تعب محبتك ✨`;
+  return `سلام ونعمة يا أستاذ (${servantName}) ✝️\nبتواصل معاك من ${churchName} بخصوص الخدمة${famText}. طمني على أحوالك والتحضير للجمعة القادمة ربنا يعوض تعب محبتك ✨`;
 }

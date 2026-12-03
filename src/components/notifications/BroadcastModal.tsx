@@ -57,7 +57,7 @@ export function BroadcastModal({
   initialTab = 'compose',
   initialTargetServant = null,
 }: BroadcastModalProps) {
-  const { currentUser, currentRole } = useAuth();
+  const { currentUser, currentRole, activeChurch } = useAuth();
   const isPriest = currentRole === 'priest';
   const isAdmin = currentRole === 'admin';
 
@@ -224,7 +224,8 @@ export function BroadcastModal({
       return;
     }
     const targetLabel = targetMode === 'direct' && selectedServant ? `الخادم: ${selectedServant.full_name}` : 'كافة الخدام';
-    const fullText = `*كنيسة الشهيد العظيم مارجرجس بسندبيس*\n*📢 ${senderName} (${targetLabel}):*\n\n${message.trim()}`;
+    const churchLabel = activeChurch?.name_ar || 'الكنيسة';
+    const fullText = `*${churchLabel}*\n*📢 ${senderName} (${targetLabel}):*\n\n${message.trim()}`;
     const url = `https://wa.me/?text=${encodeURIComponent(fullText)}`;
     window.open(url, '_blank');
   };

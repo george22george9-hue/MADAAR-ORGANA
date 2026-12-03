@@ -65,7 +65,7 @@ interface MemberAttItem {
 }
 
 export default function NotebooksPage() {
-  const { currentRole, currentUser, assignedFamilyId } = useAuth();
+  const { currentRole, currentUser, assignedFamilyId, activeChurch } = useAuth();
   const [activeTab, setActiveTab] = useState<'interactive' | 'archive'>('interactive');
 
   // Shared Data
@@ -272,9 +272,10 @@ export default function NotebooksPage() {
     const cleanPhone = rawPhone.startsWith('0') ? `2${rawPhone}` : rawPhone;
     if (!cleanPhone) return;
 
-    let text = `سلام ونعمة لحضرتك.. بخصوص ابننا الحبيب ${member.member_name} في كنيسة الشهيد مارجرجس بسندبيس (أسرة ${selectedFamily?.name || 'مدارس الأحد'}). بنصلي تكونوا بكل خير 🙏`;
+    const churchLabel = activeChurch?.name_ar || 'الكنيسة';
+    let text = `سلام ونعمة لحضرتك.. بخصوص ابننا الحبيب ${member.member_name} في ${churchLabel} (أسرة ${selectedFamily?.name || 'مدارس الأحد'}). بنصلي تكونوا بكل خير 🙏`;
     if (member.status === 'absent') {
-      text = `سلام ونعمة لحضرتك.. افتقدنا ابننا الحبيب ${member.member_name} في لقاء اليوم بكنيسة الشهيد مارجرجس بسندبيس. نرجو من الله أن تكونوا بكل خير وبانتظاره الجمعة القادمة! ✝️❤️`;
+      text = `سلام ونعمة لحضرتك.. افتقدنا ابننا الحبيب ${member.member_name} في لقاء اليوم ب${churchLabel}. نرجو من الله أن تكونوا بكل خير وبانتظاره الجمعة القادمة! ✝️❤️`;
     }
     window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`, '_blank');
   };
