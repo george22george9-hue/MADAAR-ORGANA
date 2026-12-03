@@ -461,8 +461,8 @@ export async function createJoinRequestPg(data: {
   const notifMsg = `وصل طلب انضمام جديد من (${data.fullName.trim()}) بصفة [${roleTitle}] بانتظار مراجعة واعتماد الإدارة.`;
 
   // Send in-app notification ONLY to the system administrator(s) of this church
-  const church = await queryOnePg(`SELECT name_ar, short_name FROM churches WHERE id = $1`, [churchId]);
-  const churchLabel = church?.short_name || church?.name_ar || 'الكنيسة';
+  const church = await queryOnePg(`SELECT name_ar FROM churches WHERE id = $1`, [churchId]);
+  const churchLabel = church?.name_ar || 'الكنيسة';
   const adminUsers = await queryPg(`SELECT id FROM users WHERE role = 'admin' AND church_id = $1`, [churchId]);
   const adminIds = adminUsers.map((u: any) => u.id);
   for (const adminId of adminIds) {
@@ -2164,8 +2164,8 @@ export async function sendServantAbsenceNotificationPg(servantId: string): Promi
   if (!servant) return null;
 
   const churchId = servant.church_id || 'church-sandbees';
-  const church = await queryOnePg(`SELECT name_ar, short_name FROM churches WHERE id = $1`, [churchId]);
-  const churchLabel = church?.short_name || church?.name_ar || 'الكنيسة';
+  const church = await queryOnePg(`SELECT name_ar FROM churches WHERE id = $1`, [churchId]);
+  const churchLabel = church?.name_ar || 'الكنيسة';
 
   const message = `سلام ونعمة أ/ ${servant.full_name}.. افتقدناك اليوم في خدمة ${churchLabel}، بنصلي تكون بكل خير ونفرح بوجودك الجمعة القادمة.`;
   const targetUserId = servant.user_id || servant.id;
