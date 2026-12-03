@@ -150,6 +150,28 @@ export async function POST(request: NextRequest) {
         [churchId, name_ar.trim(), name_en?.trim() || name_ar.trim(), ayId]
       );
 
+      // 3.5 Seed standard Sunday School families & stages for the new church
+      const defaultFamilies = [
+        { slug: 'nursery', name: 'حضانة', type: 'children_class', stages: ['حضانة صغرى (KG1)', 'حضانة كبرى (KG2)'], color: '#832729', day: 'Friday', time: '16:00' },
+        { slug: 'pri1-2', name: 'أولى وتانية', type: 'children_class', stages: ['أولى ابتدائي', 'تانية ابتدائي'], color: '#9C344A', day: 'Friday', time: '16:00' },
+        { slug: 'pri3-4', name: 'تالتة ورابعة', type: 'children_class', stages: ['تالتة ابتدائي', 'رابعة ابتدائي'], color: '#702C3B', day: 'Friday', time: '16:30' },
+        { slug: 'pri5-6', name: 'خامسة وسادسة', type: 'children_class', stages: ['خامسة ابتدائي', 'سادسة ابتدائي'], color: '#5B1E2D', day: 'Friday', time: '16:30' },
+        { slug: 'prep-boys', name: 'إعدادي بنين', type: 'children_class', stages: ['أولى إعدادي', 'تانية إعدادي', 'تالتة إعدادي'], color: '#421923', day: 'Friday', time: '17:00' },
+        { slug: 'prep-girls', name: 'إعدادي بنات', type: 'children_class', stages: ['أولى إعدادي', 'تانية إعدادي', 'تالتة إعدادي'], color: '#A34358', day: 'Friday', time: '17:00' },
+        { slug: 'sec', name: 'ثانوي', type: 'children_class', stages: ['أولى ثانوي', 'تانية ثانوي', 'تالتة ثانوي'], color: '#4C1D27', day: 'Friday', time: '18:30' },
+        { slug: 'uni', name: 'جامعة', type: 'children_class', stages: ['أولى جامعة', 'تانية جامعة', 'تالتة جامعة', 'رابعة جامعة'], color: '#1E40AF', day: 'Friday', time: '19:30' },
+        { slug: 'couples', name: 'أسر', type: 'family_group', stages: ['عام'], color: '#3A141D', day: 'Sunday', time: '18:00' },
+        { slug: 'servant-prep', name: 'إعداد خدام', type: 'servants_group', stages: ['أولى إعداد خدام', 'تانية إعداد خدام'], color: '#B35368', day: 'Sunday', time: '19:00' },
+        { slug: 'servants', name: 'خدام', type: 'servants_group', stages: ['عام'], color: '#702C3B', day: 'Sunday', time: '20:30' },
+      ];
+      for (const f of defaultFamilies) {
+        await client.query(
+          `INSERT INTO families (id, name, type, academic_year_id, meeting_day, meeting_time, color_code, stages, church_id, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), now())`,
+          [`fam-${churchId}-${f.slug}`, f.name, f.type, ayId, f.day, f.time, f.color, f.stages, churchId]
+        );
+      }
+
       // 4. Create initial manager user for this church if provided
       if (leader_name && leader_name.trim() && leader_phone && leader_phone.trim()) {
         const cleanPhone = normalizePhone(leader_phone.trim()) || leader_phone.trim();

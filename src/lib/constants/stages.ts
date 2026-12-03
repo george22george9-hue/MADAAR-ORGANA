@@ -82,6 +82,9 @@ export function getStagesForFamily(
   if (name.includes('حضانة') || name.includes('حضانه')) {
     return ['حضانة صغرى (KG1)', 'حضانة كبرى (KG2)'];
   }
+  if (name.includes('جامعة') || name.includes('جامعه') || name.includes('شباب')) {
+    return ['أولى جامعة', 'تانية جامعة', 'تالتة جامعة', 'رابعة جامعة'];
+  }
 
   return ['عام'];
 }

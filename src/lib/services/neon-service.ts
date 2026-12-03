@@ -1381,21 +1381,18 @@ export async function createServedMemberPg(data: {
   const id = `mem-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   const stageVal = data.stage?.trim() || 'عام';
 
-  // Permanent Personal Member Code: [MemberInitial][FatherInitial][01..99]
+  // Permanent Personal Member Code: [MemberInitial][FatherInitial][01..99] (Isolated per church)
   let code = data.code?.trim();
   if (!code || code.startsWith('MEM-')) {
     const prefix = getMemberInitialsPrefix(data.full_name, data.guardian_name);
-    const latest = await queryOnePg<{ code: string }>(`
+    const existingCodes = await queryPg<{ code: string }>(`
       SELECT code FROM served_members 
       WHERE code LIKE $1 AND church_id = $2
-      ORDER BY code DESC 
-      LIMIT 1
     `, [`${prefix}%`, churchId]);
+    const taken = new Set(existingCodes.map(r => r.code));
     let nextNum = 1;
-    if (latest?.code && latest.code.startsWith(prefix)) {
-      const numPart = latest.code.replace(prefix, '');
-      const parsed = parseInt(numPart, 10);
-      if (!isNaN(parsed)) nextNum = parsed + 1;
+    while (taken.has(`${prefix}${String(nextNum).padStart(2, '0')}`)) {
+      nextNum++;
     }
     code = `${prefix}${String(nextNum).padStart(2, '0')}`;
   }
