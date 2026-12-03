@@ -6,7 +6,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getMeetings, createMeeting } from '@/lib/services/organa-service';
-import { isNeonConfigured, getMeetingsPg, createMeetingPg, logAuditActionPg } from '@/lib/services/neon-service';
+import { isNeonConfigured, getMeetingsPg, createMeetingPg, getFamilyByIdPg, logAuditActionPg } from '@/lib/services/neon-service';
 import { authenticateRequest, canAccessFamily, canManageAll, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
@@ -23,12 +23,20 @@ export async function GET(request: NextRequest) {
     const requestedFamilyId = searchParams.get('familyId') || undefined;
     const date = searchParams.get('date') || undefined;
 
-    // RBAC: Check family access
-    if (requestedFamilyId && !canAccessFamily(auth.user, requestedFamilyId)) {
-      return NextResponse.json(
-        { success: false, error: 'غير مصرح لك بعرض اجتماعات هذه الأسرة (Forbidden Family Access)' },
-        { status: 403 }
-      );
+    // RBAC: Check family access & church membership
+    if (requestedFamilyId) {
+      if (!canAccessFamily(auth.user, requestedFamilyId)) {
+        return NextResponse.json(
+          { success: false, error: 'غير مصرح لك بعرض اجتماعات هذه الأسرة (Forbidden Family Access)' },
+          { status: 403 }
+        );
+      }
+      if (isNeonConfigured()) {
+        const famInChurch = await getFamilyByIdPg(requestedFamilyId, churchId);
+        if (!famInChurch) {
+          return NextResponse.json({ success: true, meetings: [] });
+        }
+      }
     }
 
     const targetFamily = requestedFamilyId || (canManageAll(auth.user) ? undefined : auth.user.assigned_family_id || undefined);

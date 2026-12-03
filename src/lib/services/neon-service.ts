@@ -658,13 +658,19 @@ export async function getFamiliesPg(churchId: string = 'church-sandbees'): Promi
   }));
 }
 
-export async function getFamilyByIdPg(id: string): Promise<Family | null> {
-  const row = await queryOnePg(`
+export async function getFamilyByIdPg(id: string, churchId?: string): Promise<Family | null> {
+  let sql = `
     SELECT f.*, u.full_name as leader_name, u.phone as leader_phone
     FROM families f
     LEFT JOIN users u ON f.leader_id = u.id
     WHERE f.id = $1
-  `, [id]);
+  `;
+  const params: any[] = [id];
+  if (churchId) {
+    params.push(churchId);
+    sql += ` AND f.church_id = $${params.length}`;
+  }
+  const row = await queryOnePg(sql, params);
   return row ? { 
     ...row, 
     stages: getStagesForFamily(row.id, row.name, row.stages),
@@ -1014,27 +1020,35 @@ export async function createServantPg(data: {
   ]);
 
   // 3. Assign to family
+  const activeAy = await queryOnePg(`SELECT id FROM academic_years WHERE church_id = $1 AND is_active = true LIMIT 1`, [churchId]);
+  const ayId = activeAy?.id || 'ay-2026-2027';
+
   if (targetFamilyId) {
-    const fsId = `fs-${targetFamilyId}-${id}`;
-    await queryPg(`
-      INSERT INTO family_servants (id, family_id, servant_id, academic_year_id, role_in_family, stage)
-      VALUES ($1, $2, $3, 'ay-2026-2027', $4, $5)
-      ON CONFLICT (id) DO UPDATE SET family_id = EXCLUDED.family_id, stage = EXCLUDED.stage
-    `, [fsId, targetFamilyId, id, data.role_in_family?.trim() || 'خادم', data.assigned_stage?.trim() || null]);
+    const famInChurch = await queryOnePg(`SELECT id FROM families WHERE id = $1 AND church_id = $2`, [targetFamilyId, churchId]);
+    if (famInChurch) {
+      const fsId = `fs-${targetFamilyId}-${id}`;
+      await queryPg(`
+        INSERT INTO family_servants (id, family_id, servant_id, academic_year_id, role_in_family, stage)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (id) DO UPDATE SET family_id = EXCLUDED.family_id, stage = EXCLUDED.stage
+      `, [fsId, targetFamilyId, id, ayId, data.role_in_family?.trim() || 'خادم', data.assigned_stage?.trim() || null]);
+    }
   }
 
-  // 4. Always assign to general servants group (fam-servants) for اجتماع الخدام
-  const fsServantsId = `fs-fam-servants-${id}`;
-  await queryPg(`
-    INSERT INTO family_servants (id, family_id, servant_id, academic_year_id, role_in_family, stage)
-    VALUES ($1, 'fam-servants', $2, 'ay-2026-2027', 'خادم', $3)
-    ON CONFLICT (id) DO NOTHING
-  `, [fsServantsId, id, data.assigned_stage?.trim() || null]);
+  // 4. Assign to general servants group ONLY if it belongs to this church
+  if (churchId === 'church-sandbees') {
+    const fsServantsId = `fs-fam-servants-${id}`;
+    await queryPg(`
+      INSERT INTO family_servants (id, family_id, servant_id, academic_year_id, role_in_family, stage)
+      VALUES ($1, 'fam-servants', $2, $3, 'خادم', $4)
+      ON CONFLICT (id) DO NOTHING
+    `, [fsServantsId, id, ayId, data.assigned_stage?.trim() || null]);
+  }
 
-  const all = await getServantsPg();
+  const all = await getServantsPg(undefined, churchId);
   const found = all.find(s => s.id === id);
   if (found) return found;
-  const fallback = await queryOnePg(`SELECT * FROM servants WHERE id = $1`, [id]);
+  const fallback = await queryOnePg(`SELECT * FROM servants WHERE id = $1 AND church_id = $2`, [id, churchId]);
   return { ...fallback, is_active: Boolean(fallback?.is_active) } as Servant;
 }
 
@@ -1548,12 +1562,19 @@ export async function createMeetingPg(data: {
 }): Promise<Meeting> {
   const churchId = data.church_id || 'church-sandbees';
   const dateStr = String(data.date).split('T')[0];
+
+  // Strict Church Isolation: Verify family belongs to this church
+  const famCheck = await queryOnePg(`SELECT id FROM families WHERE id = $1 AND church_id = $2`, [data.family_id, churchId]);
+  if (!famCheck) {
+    throw new Error('غير مصرح بإنشاء أو الوصول لاجتماع أسرة تتبع كنيسة أخرى');
+  }
+
   const existing = await queryOnePg(`
     SELECT m.*, m.date::text as date_str, f.name as family_name, f.color_code as family_color
     FROM meetings m
     JOIN families f ON m.family_id = f.id
-    WHERE m.family_id = $1 AND m.date = $2
-  `, [data.family_id, dateStr]);
+    WHERE m.family_id = $1 AND m.date = $2 AND m.church_id = $3
+  `, [data.family_id, dateStr, churchId]);
 
   if (existing) {
     return {
@@ -1598,13 +1619,19 @@ export async function createMeetingPg(data: {
   };
 }
 
-export async function getMeetingByIdPg(id: string): Promise<Meeting | null> {
-  const row = await queryOnePg(`
+export async function getMeetingByIdPg(id: string, churchId?: string): Promise<Meeting | null> {
+  let sql = `
     SELECT m.*, m.date::text as date_str, f.name as family_name, f.color_code as family_color
     FROM meetings m
     JOIN families f ON m.family_id = f.id
     WHERE m.id = $1
-  `, [id]);
+  `;
+  const params: any[] = [id];
+  if (churchId) {
+    params.push(churchId);
+    sql += ` AND m.church_id = $${params.length} AND f.church_id = $${params.length}`;
+  }
+  const row = await queryOnePg(sql, params);
 
   if (!row) return null;
 
@@ -1662,16 +1689,20 @@ export async function updateMeetingPg(
   return getMeetingByIdPg(id);
 }
 
-export async function getMeetingAttendancePg(meetingId: string): Promise<{
+export async function getMeetingAttendancePg(meetingId: string, churchId?: string): Promise<{
   members: any[];
   servants: any[];
 }> {
-  const meeting = await queryOnePg(`SELECT family_id FROM meetings WHERE id = $1`, [meetingId]);
+  const meeting = await queryOnePg(`SELECT family_id, church_id FROM meetings WHERE id = $1`, [meetingId]);
   if (!meeting) {
+    return { members: [], servants: [] };
+  }
+  if (churchId && meeting.church_id !== churchId) {
     return { members: [], servants: [] };
   }
 
   const familyId = meeting.family_id;
+  const effectiveChurchId = churchId || meeting.church_id || 'church-sandbees';
 
   const members = await queryPg(`
     SELECT 
@@ -1693,9 +1724,9 @@ export async function getMeetingAttendancePg(meetingId: string): Promise<{
     FROM served_members sm
     LEFT JOIN meeting_attendance ma ON ma.meeting_id = $1 AND ma.member_id = sm.id
     LEFT JOIN servants s ON sm.assigned_servant_id = s.id
-    WHERE sm.current_family_id = $2 AND sm.is_active = true
+    WHERE sm.current_family_id = $2 AND sm.is_active = true AND sm.church_id = $3
     ORDER BY sm.full_name ASC
-  `, [meetingId, familyId]);
+  `, [meetingId, familyId, effectiveChurchId]);
 
   const servants = await queryPg(`
     SELECT DISTINCT ON (s.id)
@@ -1716,9 +1747,9 @@ export async function getMeetingAttendancePg(meetingId: string): Promise<{
     FROM servants s
     LEFT JOIN family_servants fs ON fs.servant_id = s.id AND (fs.family_id = $2 OR $2 = 'fam-servants')
     LEFT JOIN servant_attendance sa ON sa.meeting_id = $1 AND sa.servant_id = s.id
-    WHERE ($2 = 'fam-servants' OR fs.family_id = $2) AND s.is_active = true
+    WHERE ($2 = 'fam-servants' OR fs.family_id = $2) AND s.is_active = true AND s.church_id = $3
     ORDER BY s.id, s.full_name ASC
-  `, [meetingId, familyId]);
+  `, [meetingId, familyId, effectiveChurchId]);
 
   return { members, servants };
 }
@@ -2177,13 +2208,19 @@ export async function getWeeklyReportsPg(filters?: { familyId?: string; status?:
   }));
 }
 
-export async function getWeeklyReportByIdPg(id: string): Promise<any | null> {
-  const row = await queryOnePg(`
+export async function getWeeklyReportByIdPg(id: string, churchId?: string): Promise<any | null> {
+  let sql = `
     SELECT wr.*, f.name as family_name, f.color_code as family_color
     FROM weekly_reports wr
     JOIN families f ON wr.family_id = f.id
     WHERE wr.id = $1
-  `, [id]);
+  `;
+  const params: any[] = [id];
+  if (churchId) {
+    params.push(churchId);
+    sql += ` AND f.church_id = $${params.length}`;
+  }
+  const row = await queryOnePg(sql, params);
   if (!row) return null;
   return {
     ...row,
@@ -2362,18 +2399,20 @@ export async function getDashboardDataPg(role: string = 'admin', familyId?: stri
   let famMembersCount = 0;
 
   if (role === 'family_leader') {
-    const targetFamilyId = familyId || (familyStats[0]?.id as string) || 'fam-prep-boys';
-    famData = await getFamilyByIdPg(targetFamilyId);
-    const mRows = await queryPg(`SELECT * FROM meetings WHERE family_id = $1 ORDER BY date DESC LIMIT 1`, [targetFamilyId]);
-    latestMeeting = mRows[0] || null;
-    const mCountRow = await queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM meetings WHERE family_id = $1`, [targetFamilyId]);
-    famMeetingsCount = Number(mCountRow?.c || 0);
-    const sCountRow = await queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM family_servants WHERE family_id = $1`, [targetFamilyId]);
-    famServantsCount = Number(sCountRow?.c || 0);
-    const memCountRow = await queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM served_members WHERE current_family_id = $1 AND is_active = true`, [targetFamilyId]);
-    famMembersCount = Number(memCountRow?.c || 0);
-    famReports = await queryPg(`SELECT * FROM weekly_reports WHERE family_id = $1 ORDER BY meeting_date DESC LIMIT 10`, [targetFamilyId]);
-    famAlerts = await queryPg(`SELECT * FROM absence_alerts WHERE family_id = $1 AND status = 'pending_followup'`, [targetFamilyId]);
+    const targetFamilyId = familyId || (familyStats[0]?.id as string) || '';
+    if (targetFamilyId) {
+      famData = await getFamilyByIdPg(targetFamilyId, churchId);
+      const mRows = await queryPg(`SELECT * FROM meetings WHERE family_id = $1 AND church_id = $2 ORDER BY date DESC LIMIT 1`, [targetFamilyId, churchId]);
+      latestMeeting = mRows[0] || null;
+      const mCountRow = await queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM meetings WHERE family_id = $1 AND church_id = $2`, [targetFamilyId, churchId]);
+      famMeetingsCount = Number(mCountRow?.c || 0);
+      const sCountRow = await queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM family_servants fs JOIN families f ON fs.family_id = f.id WHERE fs.family_id = $1 AND f.church_id = $2`, [targetFamilyId, churchId]);
+      famServantsCount = Number(sCountRow?.c || 0);
+      const memCountRow = await queryOnePg<{ c: string }>(`SELECT COUNT(*) as c FROM served_members WHERE current_family_id = $1 AND church_id = $2 AND is_active = true`, [targetFamilyId, churchId]);
+      famMembersCount = Number(memCountRow?.c || 0);
+      famReports = await queryPg(`SELECT * FROM weekly_reports WHERE family_id = $1 AND church_id = $2 ORDER BY meeting_date DESC LIMIT 10`, [targetFamilyId, churchId]);
+      famAlerts = await queryPg(`SELECT * FROM absence_alerts WHERE family_id = $1 AND church_id = $2 AND status = 'pending_followup'`, [targetFamilyId, churchId]);
+    }
   }
 
   // For servant specific queries:
@@ -2383,26 +2422,25 @@ export async function getDashboardDataPg(role: string = 'admin', familyId?: stri
     if (servantId) {
       assignedMembers = await queryPg(
         `SELECT * FROM served_members 
-         WHERE (assigned_servant_id = $1 OR assigned_servant_id = (SELECT id FROM servants WHERE user_id = $1 LIMIT 1))
-           AND is_active = true
+         WHERE (assigned_servant_id = $1 OR assigned_servant_id = (SELECT id FROM servants WHERE user_id = $1 AND church_id = $2 LIMIT 1))
+           AND church_id = $2 AND is_active = true
          ORDER BY full_name ASC`,
-        [servantId]
+        [servantId, churchId]
       );
     }
     // If no specific members are individually assigned to this servant, show all members of their assigned family
-    if (assignedMembers.length === 0 && (familyId || 'fam-prep-boys')) {
-      const famToQuery = familyId || 'fam-prep-boys';
+    if (assignedMembers.length === 0 && familyId) {
       assignedMembers = await queryPg(
-        `SELECT * FROM served_members WHERE current_family_id = $1 AND is_active = true ORDER BY full_name ASC`,
-        [famToQuery]
+        `SELECT * FROM served_members WHERE current_family_id = $1 AND church_id = $2 AND is_active = true ORDER BY full_name ASC`,
+        [familyId, churchId]
       );
     }
     if (servantId) {
       pendingTasks = await queryPg(
         `SELECT * FROM followup_tasks 
-         WHERE (servant_id = $1 OR servant_id = (SELECT id FROM servants WHERE user_id = $1 LIMIT 1))
-           AND is_completed = false`,
-        [servantId]
+         WHERE (servant_id = $1 OR servant_id = (SELECT id FROM servants WHERE user_id = $1 AND church_id = $2 LIMIT 1))
+           AND church_id = $2 AND is_completed = false`,
+        [servantId, churchId]
       );
     }
   }

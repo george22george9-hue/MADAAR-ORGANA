@@ -120,7 +120,7 @@ export async function authenticateRequest(request: NextRequest): Promise<AuthRes
       user: {
         ...persona,
         id: targetUserId || persona.id,
-        assigned_family_id: effectiveFamilyId || persona.assigned_family_id || (targetRole === 'servant' || targetRole === 'family_leader' ? 'fam-prep-boys' : null),
+        assigned_family_id: effectiveFamilyId || persona.assigned_family_id || null,
       },
       status: 200,
     };

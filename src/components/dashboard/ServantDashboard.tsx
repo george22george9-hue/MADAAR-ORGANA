@@ -28,7 +28,7 @@ export function ServantDashboard() {
 
   const loadData = () => {
     const sId = currentUser?.id || '';
-    const fId = assignedFamilyId || (currentUser as any)?.assigned_family_id || 'fam-prep-boys';
+    const fId = assignedFamilyId || (currentUser as any)?.assigned_family_id || '';
     fetch(`/api/dashboard?role=servant&servantId=${sId}&familyId=${fId}&userId=${sId}&userFamilyId=${fId}`)
       .then(r => r.json())
       .then(res => {

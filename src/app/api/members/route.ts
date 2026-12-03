@@ -3,6 +3,7 @@ import { getServedMembers, createServedMember, updateServedMember, getMemberHist
 import {
   isNeonConfigured,
   getServedMembersPg,
+  getMemberByIdPg,
   createServedMemberPg,
   updateServedMemberPg,
   deleteServedMemberPg,
@@ -84,12 +85,18 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const { id, ...data } = body;
     const actorRole = (body.actorRole as UserRole) || 'family_leader';
     const actor = INITIAL_PERSONAS[actorRole];
 
     if (isNeonConfigured()) {
+      const existing = await getMemberByIdPg(id);
+      if (!existing || ((existing as any).church_id && (existing as any).church_id !== churchId)) {
+        return NextResponse.json({ success: false, error: 'المخدوم غير موجود في هذه الكنيسة' }, { status: 404 });
+      }
       const member = await updateServedMemberPg(id, data);
       return NextResponse.json({ success: true, member });
     }
@@ -103,6 +110,8 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const actorRole = (searchParams.get('actorRole') as UserRole) || 'admin';
@@ -112,6 +121,10 @@ export async function DELETE(request: NextRequest) {
     }
 
     if (isNeonConfigured()) {
+      const existing = await getMemberByIdPg(id);
+      if (!existing || ((existing as any).church_id && (existing as any).church_id !== churchId)) {
+        return NextResponse.json({ success: false, error: 'المخدوم غير موجود في هذه الكنيسة' }, { status: 404 });
+      }
       await deleteServedMemberPg(id);
       return NextResponse.json({ success: true, message: 'تم حذف المخدوم بنجاح' });
     }

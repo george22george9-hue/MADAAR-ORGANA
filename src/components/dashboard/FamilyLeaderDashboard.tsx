@@ -29,7 +29,7 @@ export function FamilyLeaderDashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fId = assignedFamilyId || 'fam-prep-boys';
+    const fId = assignedFamilyId || '';
     fetch(`/api/dashboard?role=family_leader&familyId=${fId}`)
       .then(r => r.json())
       .then(res => {

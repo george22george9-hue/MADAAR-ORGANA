@@ -59,7 +59,7 @@ function UsersContent() {
   const [formEmail, setFormEmail] = useState('');
   const [formPhone, setFormPhone] = useState('');
   const [formRole, setFormRole] = useState<UserRole>('priest');
-  const [formFamilyId, setFormFamilyId] = useState('fam-prep-boys');
+  const [formFamilyId, setFormFamilyId] = useState('');
   const [formStage, setFormStage] = useState('عام');
   const [formConfessionFather, setFormConfessionFather] = useState('');
   const [formPassword, setFormPassword] = useState('');
@@ -101,9 +101,10 @@ function UsersContent() {
     setFormEmail('');
     setFormPhone('');
     setFormRole(currentRole === 'admin' ? 'priest' : 'servant');
-    setFormFamilyId('fam-prep-boys');
-    const targetFam = families.find(f => f.id === 'fam-prep-boys');
-    const stages = getStagesForFamily('fam-prep-boys', targetFam?.name, targetFam?.stages);
+    const initFamId = families[0]?.id || '';
+    setFormFamilyId(initFamId);
+    const targetFam = families.find(f => f.id === initFamId);
+    const stages = getStagesForFamily(initFamId, targetFam?.name, targetFam?.stages);
     setFormStage(stages[0] || 'عام');
     setFormConfessionFather('');
     setFormPassword('organa2026');
@@ -116,7 +117,7 @@ function UsersContent() {
     setFormEmail(u.email);
     setFormPhone(u.phone);
     setFormRole(u.role);
-    const famId = u.assigned_family_id || 'fam-prep-boys';
+    const famId = u.assigned_family_id || families[0]?.id || '';
     setFormFamilyId(famId);
     const targetFam = families.find(f => f.id === famId);
     const stages = getStagesForFamily(famId, targetFam?.name, targetFam?.stages);

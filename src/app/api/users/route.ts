@@ -68,14 +68,16 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const { id, ...updates } = body;
-    const actorRole = (body.actorRole as UserRole) || 'admin';
+    const actorRole = auth.user?.role || (body.actorRole as UserRole) || 'admin';
 
     if (isNeonConfigured()) {
       const existing = await getUserByIdPg(id);
-      if (!existing) {
-        return NextResponse.json({ success: false, error: 'المستخدم غير موجود' }, { status: 404 });
+      if (!existing || ((existing as any).church_id && (existing as any).church_id !== churchId)) {
+        return NextResponse.json({ success: false, error: 'المستخدم غير موجود في هذه الكنيسة' }, { status: 404 });
       }
       if (existing.role === 'admin' && actorRole !== 'admin') {
         return NextResponse.json(
@@ -108,9 +110,11 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-    const actorRole = (searchParams.get('actorRole') as UserRole) || 'admin';
+    const actorRole = auth.user?.role || (searchParams.get('actorRole') as UserRole) || 'admin';
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'معرّف الحساب مطلوب' }, { status: 400 });
@@ -124,6 +128,10 @@ export async function DELETE(request: NextRequest) {
     }
 
     if (isNeonConfigured()) {
+      const existing = await getUserByIdPg(id);
+      if (!existing || ((existing as any).church_id && (existing as any).church_id !== churchId)) {
+        return NextResponse.json({ success: false, error: 'الحساب غير موجود في هذه الكنيسة' }, { status: 404 });
+      }
       await deleteUserPg(id);
       return NextResponse.json({ success: true, message: 'تم حذف الحساب بنجاح' });
     }

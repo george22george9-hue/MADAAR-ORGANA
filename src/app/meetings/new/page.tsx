@@ -26,7 +26,7 @@ export default function NewMeetingPage() {
   const [loading, setLoading] = useState(true);
 
   // Form State
-  const [familyId, setFamilyId] = useState('fam-prep-boys');
+  const [familyId, setFamilyId] = useState('');
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [startTime, setStartTime] = useState('17:00');

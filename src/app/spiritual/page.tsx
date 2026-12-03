@@ -36,7 +36,7 @@ export default function SpiritualPage() {
   const [loading, setLoading] = useState(true);
 
   const [selectedDate, setSelectedDate] = useState('2026-11-13');
-  const [selectedFamilyId, setSelectedFamilyId] = useState(assignedFamilyId || 'fam-prep-boys');
+  const [selectedFamilyId, setSelectedFamilyId] = useState(assignedFamilyId || '');
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -49,11 +49,20 @@ export default function SpiritualPage() {
     const famParam = `&role=${currentRole}&userFamilyId=${activeFam}&familyId=${activeFam}`;
     Promise.all([
       fetch(`/api/families?role=${currentRole}&userFamilyId=${activeFam}`).then(r => r.json()),
-      fetch(`/api/members?role=${currentRole}&familyId=${activeFam}&userFamilyId=${activeFam}`).then(r => r.json()),
-      fetch(`/api/spiritual?role=${currentRole}&familyId=${activeFam}&date=${selectedDate}&userFamilyId=${activeFam}`).then(r => r.json()),
+      activeFam
+        ? fetch(`/api/members?role=${currentRole}&familyId=${activeFam}&userFamilyId=${activeFam}`).then(r => r.json())
+        : Promise.resolve({ success: true, members: [] }),
+      activeFam
+        ? fetch(`/api/spiritual?role=${currentRole}&familyId=${activeFam}&date=${selectedDate}&userFamilyId=${activeFam}`).then(r => r.json())
+        : Promise.resolve({ success: true, followups: [] }),
     ])
       .then(([fRes, mRes, sRes]) => {
-        if (fRes.success) setFamilies(fRes.families);
+        if (fRes.success) {
+          setFamilies(fRes.families);
+          if (!selectedFamilyId && fRes.families.length > 0 && canManageAllFamilies) {
+            setSelectedFamilyId(fRes.families[0].id);
+          }
+        }
         if (mRes.success) setMembers(mRes.members);
         if (sRes.success) {
           setFollowups(sRes.followups);

@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMeetingById, updateMeeting } from '@/lib/services/organa-service';
 import { isNeonConfigured, getMeetingByIdPg, updateMeetingPg, logAuditActionPg } from '@/lib/services/neon-service';
-import { authenticateRequest, canAccessFamily } from '@/lib/auth/server-auth';
+import { authenticateRequest, canAccessFamily, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,9 +20,10 @@ export async function GET(
     if (!auth.user) {
       return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     }
+    const churchId = resolveChurchId(request, auth.user);
 
     if (isNeonConfigured()) {
-      const meeting = await getMeetingByIdPg(params.id);
+      const meeting = await getMeetingByIdPg(params.id, churchId);
       if (!meeting) {
         return NextResponse.json({ success: false, error: 'الاجتماع غير موجود (Meeting not found)' }, { status: 404 });
       }
@@ -57,7 +58,8 @@ export async function PUT(
     const body = await request.json();
 
     if (isNeonConfigured()) {
-      const existing = await getMeetingByIdPg(params.id);
+      const churchId = resolveChurchId(request, auth.user);
+      const existing = await getMeetingByIdPg(params.id, churchId);
       if (!existing) {
         return NextResponse.json({ success: false, error: 'تعذر العثور على الاجتماع لتحديثه' }, { status: 404 });
       }

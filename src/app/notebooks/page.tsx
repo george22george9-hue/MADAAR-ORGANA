@@ -120,7 +120,7 @@ export default function NotebooksPage() {
           setFamilies(fRes.families);
           const initialFamId = (isRestrictedRole && (assignedFamilyId || currentUser?.assigned_family_id)) 
             ? (assignedFamilyId || currentUser?.assigned_family_id!) 
-            : (fRes.families[0]?.id || 'fam-prep-boys');
+            : (fRes.families[0]?.id || '');
           setSelectedFamilyId(initialFamId);
         }
         if (rRes.success && rRes.reports) {
@@ -133,8 +133,13 @@ export default function NotebooksPage() {
 
   // 2. Load Meetings when selectedFamilyId changes
   useEffect(() => {
-    if (!selectedFamilyId) return;
-    const effFamId = selectedFamilyId || assignedFamilyId || currentUser?.assigned_family_id || 'fam-prep-boys';
+    if (!selectedFamilyId) {
+      setMeetings([]);
+      setSelectedMeetingId('');
+      return;
+    }
+    const effFamId = selectedFamilyId || assignedFamilyId || currentUser?.assigned_family_id || '';
+    if (!effFamId) return;
     const famParam = isRestrictedRole
       ? `&userFamilyId=${effFamId}` 
       : '';
@@ -165,7 +170,7 @@ export default function NotebooksPage() {
   useEffect(() => {
     if (!selectedMeetingId) return;
     setDetailsLoading(true);
-    const effFamId = selectedFamilyId || assignedFamilyId || currentUser?.assigned_family_id || 'fam-prep-boys';
+    const effFamId = selectedFamilyId || assignedFamilyId || currentUser?.assigned_family_id || '';
     const famParam = isRestrictedRole
       ? `&userFamilyId=${effFamId}` 
       : '';

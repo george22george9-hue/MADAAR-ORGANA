@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getFamilies, createFamily, updateFamily } from '@/lib/services/organa-service';
-import { isNeonConfigured, getFamiliesPg, createFamilyPg, updateFamilyPg } from '@/lib/services/neon-service';
+import { isNeonConfigured, getFamiliesPg, getFamilyByIdPg, createFamilyPg, updateFamilyPg } from '@/lib/services/neon-service';
 import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { UserRole } from '@/types/organa';
 import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
@@ -63,12 +63,18 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const { id, ...data } = body;
     const actorRole = (body.actorRole as UserRole) || 'priest';
     const actor = INITIAL_PERSONAS[actorRole];
 
     if (isNeonConfigured()) {
+      const existing = await getFamilyByIdPg(id, churchId);
+      if (!existing) {
+        return NextResponse.json({ success: false, error: 'الأسرة غير موجودة في هذه الكنيسة' }, { status: 404 });
+      }
       const family = await updateFamilyPg(id, data);
       return NextResponse.json({ success: true, family });
     }

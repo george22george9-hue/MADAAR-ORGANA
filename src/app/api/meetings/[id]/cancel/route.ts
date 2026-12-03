@@ -5,7 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { isNeonConfigured, getMeetingByIdPg, cancelMeetingPg, logAuditActionPg } from '@/lib/services/neon-service';
-import { authenticateRequest, canAccessFamily, canManageAll } from '@/lib/auth/server-auth';
+import { authenticateRequest, canAccessFamily, canManageAll, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +37,8 @@ export async function POST(
     }
 
     if (isNeonConfigured()) {
-      const meeting = await getMeetingByIdPg(params.id);
+      const churchId = resolveChurchId(request, auth.user);
+      const meeting = await getMeetingByIdPg(params.id, churchId);
       if (!meeting) {
         return NextResponse.json({ success: false, error: 'الاجتماع غير موجود (Meeting not found)' }, { status: 404 });
       }

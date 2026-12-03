@@ -10,6 +10,7 @@ import {
 import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { UserRole } from '@/types/organa';
 import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
+import { queryOnePg } from '@/lib/db/neon';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,12 +73,18 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const { id, ...data } = body;
     const actorRole = (body.actorRole as UserRole) || 'service_secretary';
     const actor = INITIAL_PERSONAS[actorRole];
 
     if (isNeonConfigured()) {
+      const existing = await queryOnePg(`SELECT id FROM servants WHERE id = $1 AND church_id = $2`, [id, churchId]);
+      if (!existing) {
+        return NextResponse.json({ success: false, error: 'الخادم غير موجود في هذه الكنيسة' }, { status: 404 });
+      }
       const payload = {
         ...data,
         family_id: data.family_id || (Array.isArray(data.family_ids) ? data.family_ids[0] : undefined),
@@ -95,6 +102,8 @@ export async function PUT(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const actorRole = (searchParams.get('actorRole') as UserRole) || 'admin';
@@ -104,6 +113,10 @@ export async function DELETE(request: NextRequest) {
     }
 
     if (isNeonConfigured()) {
+      const existing = await queryOnePg(`SELECT id FROM servants WHERE (id = $1 OR user_id = $1 OR phone = $1) AND church_id = $2`, [id, churchId]);
+      if (!existing) {
+        return NextResponse.json({ success: false, error: 'الخادم غير موجود في هذه الكنيسة' }, { status: 404 });
+      }
       await deleteServantPg(id);
       return NextResponse.json({ success: true, message: 'تم حذف الخادم بنجاح' });
     }

@@ -76,8 +76,8 @@ export default function MembersPage() {
   const [formName, setFormName] = useState('');
   const [formGender, setFormGender] = useState<'male' | 'female'>('male');
   const [formDob, setFormDob] = useState('2013-05-15');
-  const [formFamilyId, setFormFamilyId] = useState('fam-prep-boys');
-  const [formStage, setFormStage] = useState('أولى إعدادي');
+  const [formFamilyId, setFormFamilyId] = useState('');
+  const [formStage, setFormStage] = useState('عام');
   const [formServantId, setFormServantId] = useState('');
   const [formGuardianName, setFormGuardianName] = useState('');
   const [formGuardianPhone, setFormGuardianPhone] = useState('');
@@ -88,8 +88,8 @@ export default function MembersPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const loadData = () => {
-    const famParam = (currentRole === 'family_leader' || currentRole === 'servant') && assignedFamilyId 
-      ? `&userFamilyId=${assignedFamilyId}&familyId=${assignedFamilyId}` 
+    const famParam = (currentRole === 'family_leader' || currentRole === 'servant') && assignedFamilyId
+      ? `&userFamilyId=${assignedFamilyId}&familyId=${assignedFamilyId}`
       : '';
     Promise.all([
       fetch(`/api/members?role=${currentRole}${famParam}`).then(r => r.json()),
@@ -137,7 +137,7 @@ export default function MembersPage() {
     setFormName('');
     setFormGender('male');
     setFormDob('2013-05-15');
-    const initFamId = assignedFamilyId || 'fam-prep-boys';
+    const initFamId = assignedFamilyId || families[0]?.id || '';
     setFormFamilyId(initFamId);
     const targetFam = families.find(f => f.id === initFamId);
     const initStages = getStagesForFamily(initFamId, targetFam?.name, targetFam?.stages);
@@ -254,10 +254,10 @@ export default function MembersPage() {
   }).length;
 
   const filteredMembers = members.filter(m => {
-    const matchesSearch = !search || 
-      m.full_name.includes(search) || 
-      m.code.toLowerCase().includes(search.toLowerCase()) || 
-      (m.phone && m.phone.includes(search)) || 
+    const matchesSearch = !search ||
+      m.full_name.includes(search) ||
+      m.code.toLowerCase().includes(search.toLowerCase()) ||
+      (m.phone && m.phone.includes(search)) ||
       (m.guardian_phone && m.guardian_phone.includes(search));
     const matchesFamily = familyFilter === 'all' || m.current_family_id === familyFilter;
     const matchesServant = servantFilter === 'all' || m.assigned_servant_id === servantFilter;
@@ -400,7 +400,7 @@ export default function MembersPage() {
 
         {/* Quick Pastoral Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div 
+          <div
             onClick={() => { setAbsenceFilter(false); setBirthdayFilter(false); }}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${!absenceFilter && !birthdayFilter ? 'bg-[#FAF5F6] border-[#702C3B]/40 ring-1 ring-[#702C3B]/30' : 'bg-white border-[#EAE3E4] hover:border-[#702C3B]/20'}`}
           >
@@ -412,7 +412,7 @@ export default function MembersPage() {
             <div className="text-[10px] text-[#81777A] mt-0.5">عرض الكل بدون فلترة</div>
           </div>
 
-          <div 
+          <div
             className="p-3.5 rounded-2xl bg-white border border-[#EAE3E4]"
           >
             <div className="text-[11px] text-emerald-700 font-medium flex items-center justify-between">
@@ -423,7 +423,7 @@ export default function MembersPage() {
             <div className="text-[10px] text-emerald-600/80 mt-0.5">نسبة الحضور ممتازة</div>
           </div>
 
-          <div 
+          <div
             onClick={() => { setAbsenceFilter(prev => !prev); setBirthdayFilter(false); }}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${absenceFilter ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-400/40' : 'bg-white border-[#EAE3E4] hover:border-amber-300'}`}
           >
@@ -437,7 +437,7 @@ export default function MembersPage() {
             </div>
           </div>
 
-          <div 
+          <div
             onClick={() => { setBirthdayFilter(prev => !prev); setAbsenceFilter(false); }}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${birthdayFilter ? 'bg-rose-50 border-rose-400 ring-2 ring-rose-400/40' : 'bg-white border-[#EAE3E4] hover:border-rose-300'}`}
           >
@@ -590,10 +590,9 @@ export default function MembersPage() {
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-[#421923] flex items-center gap-1">
                       <span>نسبة الحضور:</span>
-                      <span className={`font-extrabold ${
-                        (m.attendance_rate || 0) >= 75 ? 'text-emerald-700' :
-                        (m.attendance_rate || 0) >= 50 ? 'text-amber-700' : 'text-rose-700'
-                      }`}>
+                      <span className={`font-extrabold ${(m.attendance_rate || 0) >= 75 ? 'text-emerald-700' :
+                          (m.attendance_rate || 0) >= 50 ? 'text-amber-700' : 'text-rose-700'
+                        }`}>
                         {m.attendance_rate || 0}%
                       </span>
                     </span>
@@ -605,10 +604,9 @@ export default function MembersPage() {
                   {/* Progress Bar */}
                   <div className="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all ${
-                        (m.attendance_rate || 0) >= 75 ? 'bg-emerald-600' :
-                        (m.attendance_rate || 0) >= 50 ? 'bg-amber-500' : 'bg-rose-500'
-                      }`}
+                      className={`h-full rounded-full transition-all ${(m.attendance_rate || 0) >= 75 ? 'bg-emerald-600' :
+                          (m.attendance_rate || 0) >= 50 ? 'bg-amber-500' : 'bg-rose-500'
+                        }`}
                       style={{ width: `${Math.min(100, m.attendance_rate || 0)}%` }}
                     />
                   </div>
@@ -687,9 +685,8 @@ export default function MembersPage() {
                         href={waUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`px-3 py-1.5 rounded-xl text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs active:scale-95 ${
-                          isBdayNow ? 'bg-amber-600 hover:bg-amber-700 animate-pulse' : 'bg-emerald-600 hover:bg-emerald-700'
-                        }`}
+                        className={`px-3 py-1.5 rounded-xl text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs active:scale-95 ${isBdayNow ? 'bg-amber-600 hover:bg-amber-700 animate-pulse' : 'bg-emerald-600 hover:bg-emerald-700'
+                          }`}
                         title={isBdayNow ? 'إرسال تهنئة عيد الميلاد عبر واتساب' : 'إرسال رسالة افتقاد بالواتساب'}
                       >
                         {isBdayNow ? <Cake className="w-3.5 h-3.5" /> : <MessageCircle className="w-3.5 h-3.5" />}
@@ -779,35 +776,31 @@ export default function MembersPage() {
               <div className="flex items-center gap-2 border-b border-[#EAE3E4] pb-2 text-xs overflow-x-auto">
                 <button
                   onClick={() => setActiveHistoryTab('info')}
-                  className={`pb-1 px-3 font-bold transition-colors shrink-0 ${
-                    activeHistoryTab === 'info' ? 'border-b-2 border-[#702C3B] text-[#702C3B]' : 'text-[#81777A]'
-                  }`}
+                  className={`pb-1 px-3 font-bold transition-colors shrink-0 ${activeHistoryTab === 'info' ? 'border-b-2 border-[#702C3B] text-[#702C3B]' : 'text-[#81777A]'
+                    }`}
                 >
                   البيانات
                 </button>
                 <button
                   onClick={() => setActiveHistoryTab('visitations')}
-                  className={`pb-1 px-3 font-bold transition-colors flex items-center gap-1 shrink-0 ${
-                    activeHistoryTab === 'visitations' ? 'border-b-2 border-[#702C3B] text-[#702C3B]' : 'text-[#81777A]'
-                  }`}
+                  className={`pb-1 px-3 font-bold transition-colors flex items-center gap-1 shrink-0 ${activeHistoryTab === 'visitations' ? 'border-b-2 border-[#702C3B] text-[#702C3B]' : 'text-[#81777A]'
+                    }`}
                 >
                   <HeartHandshake className="w-3.5 h-3.5" />
                   <span>الافتقادات ({memberVisitations.length})</span>
                 </button>
                 <button
                   onClick={() => setActiveHistoryTab('academic')}
-                  className={`pb-1 px-3 font-bold transition-colors flex items-center gap-1 ${
-                    activeHistoryTab === 'academic' ? 'border-b-2 border-[#702C3B] text-[#702C3B]' : 'text-[#81777A]'
-                  }`}
+                  className={`pb-1 px-3 font-bold transition-colors flex items-center gap-1 ${activeHistoryTab === 'academic' ? 'border-b-2 border-[#702C3B] text-[#702C3B]' : 'text-[#81777A]'
+                    }`}
                 >
                   <GraduationCap className="w-3.5 h-3.5" />
                   <span>الأعوام الكنسية ({academicHistory.length})</span>
                 </button>
                 <button
                   onClick={() => setActiveHistoryTab('history')}
-                  className={`pb-1 px-3 font-bold transition-colors flex items-center gap-1 ${
-                    activeHistoryTab === 'history' ? 'border-b-2 border-[#702C3B] text-[#702C3B]' : 'text-[#81777A]'
-                  }`}
+                  className={`pb-1 px-3 font-bold transition-colors flex items-center gap-1 ${activeHistoryTab === 'history' ? 'border-b-2 border-[#702C3B] text-[#702C3B]' : 'text-[#81777A]'
+                    }`}
                 >
                   <History className="w-3.5 h-3.5" />
                   <span>سجل التنقلات ({memberHistory.length})</span>
@@ -849,20 +842,18 @@ export default function MembersPage() {
                   <div className="p-3 bg-[#FAF5F6] rounded-xl border border-[#EAE3E4] space-y-2">
                     <div className="flex items-center justify-between font-bold text-xs">
                       <span className="text-[#421923]">سجل الانضباط ونسبة الحضور:</span>
-                      <span className={`text-sm ${
-                        (viewingMember.attendance_rate || 0) >= 75 ? 'text-emerald-700 font-extrabold' :
-                        (viewingMember.attendance_rate || 0) >= 50 ? 'text-amber-700 font-bold' : 'text-rose-700 font-bold'
-                      }`}>
+                      <span className={`text-sm ${(viewingMember.attendance_rate || 0) >= 75 ? 'text-emerald-700 font-extrabold' :
+                          (viewingMember.attendance_rate || 0) >= 50 ? 'text-amber-700 font-bold' : 'text-rose-700 font-bold'
+                        }`}>
                         {viewingMember.attendance_rate || 0}%
                       </span>
                     </div>
 
                     <div className="w-full bg-gray-200 h-2 rounded-full overflow-hidden">
                       <div
-                        className={`h-full rounded-full transition-all ${
-                          (viewingMember.attendance_rate || 0) >= 75 ? 'bg-emerald-600' :
-                          (viewingMember.attendance_rate || 0) >= 50 ? 'bg-amber-500' : 'bg-rose-500'
-                        }`}
+                        className={`h-full rounded-full transition-all ${(viewingMember.attendance_rate || 0) >= 75 ? 'bg-emerald-600' :
+                            (viewingMember.attendance_rate || 0) >= 50 ? 'bg-amber-500' : 'bg-rose-500'
+                          }`}
                         style={{ width: `${Math.min(100, viewingMember.attendance_rate || 0)}%` }}
                       />
                     </div>
@@ -924,8 +915,8 @@ export default function MembersPage() {
                             {v.method === 'home_visit'
                               ? '🏠 زيارة منزلية'
                               : v.method === 'phone_call'
-                              ? '📞 اتصال هاتفي'
-                              : '⛪ مقابلة في الكنيسة'}
+                                ? '📞 اتصال هاتفي'
+                                : '⛪ مقابلة في الكنيسة'}
                           </span>
                           <span className="text-stone-500 font-medium">{v.visitation_date}</span>
                         </div>
@@ -1137,7 +1128,7 @@ export default function MembersPage() {
                         setFormStage(newStage);
 
                         // Auto-drop servant according to stage
-                        const matchServant = servants.find(s => 
+                        const matchServant = servants.find(s =>
                           (s.assigned_stage === newStage) &&
                           (s.assigned_family_ids?.includes(newFamId) || (s as any).family_id === newFamId)
                         );
@@ -1161,7 +1152,7 @@ export default function MembersPage() {
                         setFormStage(newStage);
 
                         // Auto-drop servant according to stage
-                        const matchServant = servants.find(s => 
+                        const matchServant = servants.find(s =>
                           (s.assigned_stage === newStage) &&
                           (s.assigned_family_ids?.includes(formFamilyId) || (s as any).family_id === formFamilyId)
                         );

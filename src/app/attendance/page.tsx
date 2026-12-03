@@ -8,6 +8,7 @@
 // ====================================================================
 
 import React, { useEffect, useState, Suspense, useRef } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { useAuth } from '@/lib/context/auth-context';
@@ -81,9 +82,10 @@ function AttendanceContent() {
   const canEditServants = currentRole === 'family_leader' || currentRole === 'admin' || currentRole === 'priest' || currentRole === 'service_secretary';
 
   const [families, setFamilies] = useState<Family[]>([]);
+  const [familiesLoaded, setFamiliesLoaded] = useState(false);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [meetingsLoaded, setMeetingsLoaded] = useState(false);
-  const [selectedFamilyId, setSelectedFamilyId] = useState<string>(assignedFamilyId || 'fam-prep-boys');
+  const [selectedFamilyId, setSelectedFamilyId] = useState<string>(assignedFamilyId || '');
   const [selectedDate, setSelectedDate] = useState<string>(getClosestFriday());
   const [selectedMeetingId, setSelectedMeetingId] = useState<string>('');
 
@@ -209,16 +211,24 @@ function AttendanceContent() {
     })
       .then(r => r.json())
       .then(res => {
-        if (res.success && res.families.length > 0) {
+        if (res.success && Array.isArray(res.families)) {
           setFamilies(res.families);
-          if (assignedFamilyId) {
-            setSelectedFamilyId(assignedFamilyId);
-          } else if (!selectedFamilyId) {
-            setSelectedFamilyId(res.families[0].id);
+          if (res.families.length > 0) {
+            if (assignedFamilyId && res.families.some((f: any) => f.id === assignedFamilyId)) {
+              setSelectedFamilyId(assignedFamilyId);
+            } else if (!selectedFamilyId || !res.families.some((f: any) => f.id === selectedFamilyId)) {
+              setSelectedFamilyId(res.families[0].id);
+            }
+          } else {
+            setSelectedFamilyId('');
+            setSelectedMeetingId('');
+            setMembersAttendance([]);
+            setServantsAttendance([]);
           }
         }
+        setFamiliesLoaded(true);
       })
-      .catch(console.error);
+      .catch(() => setFamiliesLoaded(true));
   }, [assignedFamilyId, currentRole, currentUser]);
 
   // 2. Load Meetings
@@ -259,7 +269,8 @@ function AttendanceContent() {
 
   // 3. Resolve Meeting when selectedFamilyId or selectedDate changes
   useEffect(() => {
-    if (!meetingsLoaded || !selectedFamilyId || !selectedDate) return;
+    if (!familiesLoaded || !meetingsLoaded || !selectedFamilyId || !selectedDate) return;
+    if (!families.some(f => f.id === selectedFamilyId)) return;
     const match = meetings.find(m => m.family_id === selectedFamilyId && String(m.date).split('T')[0] === selectedDate);
     if (match) {
       setSelectedMeetingId(match.id);
@@ -742,6 +753,24 @@ function AttendanceContent() {
             مدارس الأحد
           </span>
         </div>
+
+        {/* Empty State if no families exist yet in this church */}
+        {familiesLoaded && families.length === 0 ? (
+          <div className="bg-white rounded-3xl p-8 border border-dashed border-[#EAE3E4] text-center space-y-3">
+            <Users className="w-10 h-10 text-[#702C3B] mx-auto" />
+            <h3 className="font-bold text-base text-[#421923]">لا توجد أسر مضافة في هذه الكنيسة بعد</h3>
+            <p className="text-xs text-[#81777A] max-w-sm mx-auto">
+              هذه الكنيسة مستقلة تماماً وتبدأ بسجل فارغ. يرجى إضافة الأسر والقطاعات أولاً لبدء تسجيل الحضور.
+            </p>
+            <Link
+              href="/families"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#702C3B] text-white text-xs font-bold shadow-xs"
+            >
+              <span>الذهاب إلى الأسر والقطاعات</span>
+            </Link>
+          </div>
+        ) : (
+        <>
 
         {/* DUAL SELECTOR BAR: 1) FAMILY BUTTON, 2) FRIDAY CALENDAR PICKER */}
         {canManageAllFamilies ? (
@@ -1685,6 +1714,8 @@ function AttendanceContent() {
             </button>
           </div>
         </div>
+        </>
+        )}
 
       </div>
     </AppLayout>

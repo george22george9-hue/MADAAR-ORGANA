@@ -20,7 +20,7 @@ import {
   bulkSaveServantAttendancePg,
   logAuditActionPg,
 } from '@/lib/services/neon-service';
-import { authenticateRequest, canAccessFamily } from '@/lib/auth/server-auth';
+import { authenticateRequest, canAccessFamily, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,11 +33,12 @@ export async function GET(
     if (!auth.user) {
       return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     }
+    const churchId = resolveChurchId(request, auth.user);
 
     if (isNeonConfigured()) {
-      const meeting = await getMeetingByIdPg(params.id);
+      const meeting = await getMeetingByIdPg(params.id, churchId);
       if (!meeting) {
-        return NextResponse.json({ success: false, error: 'الاجتماع غير موجود (Meeting not found)' }, { status: 404 });
+        return NextResponse.json({ success: false, error: 'الاجتماع غير موجود في هذه الكنيسة (Meeting not found)' }, { status: 404 });
       }
 
       // RBAC: Verify user has permission to view this meeting's attendance
@@ -48,7 +49,7 @@ export async function GET(
         );
       }
 
-      const data = await getMeetingAttendancePg(params.id);
+      const data = await getMeetingAttendancePg(params.id, churchId);
       return NextResponse.json({ success: true, ...data });
     }
 
@@ -75,9 +76,10 @@ export async function POST(
     const body = await request.json();
 
     if (isNeonConfigured()) {
-      const meeting = await getMeetingByIdPg(params.id);
+      const churchId = resolveChurchId(request, auth.user);
+      const meeting = await getMeetingByIdPg(params.id, churchId);
       if (!meeting) {
-        return NextResponse.json({ success: false, error: 'الاجتماع غير موجود (Meeting not found)' }, { status: 404 });
+        return NextResponse.json({ success: false, error: 'الاجتماع غير موجود في هذه الكنيسة (Meeting not found)' }, { status: 404 });
       }
 
       // RBAC: Cannot record attendance if user doesn't belong to this family or have church-wide admin rights

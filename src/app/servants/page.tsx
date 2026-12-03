@@ -97,9 +97,10 @@ export default function ServantsPage() {
     setFormJob('');
     setFormConfession('');
     setFormJoiningDate(new Date().toISOString().split('T')[0]);
-    const initFamId = 'fam-prep-boys';
-    setFormFamilyIds([initFamId]);
-    const stages = getStagesForFamily(initFamId);
+    const initFamId = families[0]?.id || '';
+    setFormFamilyIds(initFamId ? [initFamId] : []);
+    const targetFam = families.find(f => f.id === initFamId);
+    const stages = getStagesForFamily(initFamId, targetFam?.name, targetFam?.stages);
     setFormStage(stages[0] || 'عام');
     setFormNotes('');
     setShowModal(true);
@@ -112,8 +113,8 @@ export default function ServantsPage() {
     setFormJob(srv.job_or_study || '');
     setFormConfession(srv.confession_father || '');
     setFormJoiningDate(srv.joining_date);
-    const famId = srv.assigned_family_ids?.[0] || srv.family_id || 'fam-prep-boys';
-    setFormFamilyIds(srv.assigned_family_ids && srv.assigned_family_ids.length > 0 ? srv.assigned_family_ids : [famId]);
+    const famId = srv.assigned_family_ids?.[0] || srv.family_id || families[0]?.id || '';
+    setFormFamilyIds(srv.assigned_family_ids && srv.assigned_family_ids.length > 0 ? srv.assigned_family_ids : (famId ? [famId] : []));
     setFormStage(srv.assigned_stage || 'عام');
     setFormNotes(srv.notes || '');
     setShowModal(true);
@@ -603,16 +604,17 @@ export default function ServantsPage() {
                   <div>
                     <label className="block font-bold text-[#282326] mb-1">الأسرة المكلف بها:</label>
                     <select
-                      value={formFamilyIds[0] || 'fam-prep-boys'}
+                      value={formFamilyIds[0] || ''}
                       onChange={(e) => {
                         const newFamId = e.target.value;
-                        setFormFamilyIds([newFamId]);
+                        setFormFamilyIds(newFamId ? [newFamId] : []);
                         const famObj = families.find(f => f.id === newFamId);
                         const stages = getStagesForFamily(newFamId, famObj?.name, famObj?.stages);
                         setFormStage(stages[0] || 'عام');
                       }}
                       className="w-full p-2.5 rounded-xl border border-[#EAE3E4] focus:outline-none focus:border-[#702C3B]"
                     >
+                      {families.length === 0 && <option value="">لا توجد أسر بعد</option>}
                       {families.map(f => (
                         <option key={f.id} value={f.id}>{f.name}</option>
                       ))}
@@ -626,7 +628,7 @@ export default function ServantsPage() {
                       className="w-full p-2.5 rounded-xl border border-[#EAE3E4] font-bold text-[#702C3B] focus:outline-none focus:border-[#702C3B]"
                     >
                       {(() => {
-                        const famId = formFamilyIds[0] || 'fam-prep-boys';
+                        const famId = formFamilyIds[0] || families[0]?.id || '';
                         const famObj = families.find(f => f.id === famId);
                         const stages = getStagesForFamily(famId, famObj?.name, famObj?.stages);
                         return stages.map(st => (
