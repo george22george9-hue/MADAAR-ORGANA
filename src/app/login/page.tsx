@@ -86,7 +86,7 @@ export default function LoginPage() {
   // Registration State (Join Request)
   const [publicChurches, setPublicChurches] = useState<Array<{ id: string; name_ar: string; service_name: string }>>([]);
   const [regChurchId, setRegChurchId] = useState('church-sandbees');
-  const [churchFamilies, setChurchFamilies] = useState<Array<{ id: string; name: string }>>(CHURCH_FAMILIES);
+  const [churchFamilies, setChurchFamilies] = useState<Array<{ id: string; name: string; stages?: string[] }>>(CHURCH_FAMILIES);
   const [regFullName, setRegFullName] = useState('');
   const [regPhone, setRegPhone] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -111,7 +111,7 @@ export default function LoginPage() {
   }, []);
 
   useEffect(() => {
-    fetch(`/api/families?churchId=${encodeURIComponent(regChurchId)}`)
+    fetch(`/api/families?public=1&churchId=${encodeURIComponent(regChurchId)}`)
       .then(r => r.json())
       .then(data => {
         if (data.success && Array.isArray(data.families) && data.families.length > 0) {
@@ -485,7 +485,8 @@ export default function LoginPage() {
                       onChange={(e) => {
                         const newFamId = e.target.value;
                         setRegFamilyId(newFamId);
-                        const stages = getStagesForFamily(newFamId);
+                        const famObj = churchFamilies.find(f => f.id === newFamId);
+                        const stages = getStagesForFamily(newFamId, famObj?.name, famObj?.stages);
                         setRegStage(stages[0] || 'عام');
                       }}
                       className="w-full pr-9 pl-3 py-2.5 rounded-xl border border-[#EAE3E4] bg-[#FAF5F6] font-bold text-[#421923] focus:outline-none focus:border-[#702C3B]"
@@ -505,7 +506,8 @@ export default function LoginPage() {
 
                 {/* Choose Stage inside Family */}
                 {(() => {
-                  const stages = getStagesForFamily(regFamilyId);
+                  const famObj = churchFamilies.find(f => f.id === regFamilyId);
+                  const stages = getStagesForFamily(regFamilyId, famObj?.name, famObj?.stages);
                   if (stages.length <= 1 && stages[0] === 'عام') return null;
                   return (
                     <div>

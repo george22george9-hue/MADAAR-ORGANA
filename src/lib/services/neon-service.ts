@@ -514,7 +514,7 @@ export async function approveJoinRequestPg(
     `, [`${reviewer.full_name} (${reviewer.role})`, requestId]);
 
     // 2. Upsert user in `users`
-    const userRow = (await client.query(`SELECT id FROM users WHERE phone = $1`, [req.phone])).rows[0];
+    const userRow = (await client.query(`SELECT id, church_id FROM users WHERE phone = $1`, [req.phone])).rows[0];
     let userId = userRow?.id;
 
     const finalPassHash = req.password_hash
@@ -522,6 +522,11 @@ export async function approveJoinRequestPg(
       : await hashPassword('George-O229');
 
     const reqChurchId = (req as any).church_id || 'church-sandbees';
+
+    if (userRow && userRow.church_id && userRow.church_id !== reqChurchId) {
+      await client.query('ROLLBACK');
+      return { success: false, error: 'رقم الهاتف مسجل بالفعل في كنيسة أخرى ولا يمكن ربطه بكنيستين.' };
+    }
 
     if (userRow) {
       await client.query(`
@@ -602,12 +607,17 @@ export async function approveJoinRequestPg(
 
       // Link family in `family_servants`
       if (req.requested_family_id && servantId) {
+        const ayRow = (await client.query(
+          `SELECT id FROM academic_years WHERE church_id = $1 AND is_active = true LIMIT 1`,
+          [reqChurchId]
+        )).rows[0];
+        const academicYearId = ayRow?.id || (reqChurchId === 'church-sandbees' ? 'ay-2026-2027' : `ay-${reqChurchId}-2026-2027`);
         const fsId = `fs-${req.requested_family_id}-${servantId}`;
         await client.query(`
           INSERT INTO family_servants (id, family_id, servant_id, academic_year_id, role_in_family, stage)
-          VALUES ($1, $2, $3, 'ay-2026-2027', $4, $5)
+          VALUES ($1, $2, $3, $4, $5, $6)
           ON CONFLICT (id) DO UPDATE SET role_in_family = EXCLUDED.role_in_family, stage = COALESCE(EXCLUDED.stage, family_servants.stage)
-        `, [fsId, req.requested_family_id, servantId, req.requested_role === 'family_leader' ? 'أمين أسرة' : 'خادم', req.requested_stage || null]);
+        `, [fsId, req.requested_family_id, servantId, academicYearId, req.requested_role === 'family_leader' ? 'أمين أسرة' : 'خادم', req.requested_stage || null]);
 
         if (req.requested_role === 'family_leader') {
           await client.query(`UPDATE families SET leader_id = $1 WHERE id = $2`, [userId, req.requested_family_id]);

@@ -9,9 +9,20 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    const { searchParams } = new URL(request.url);
+    const isPublic = searchParams.get('public') === '1';
+
+    if (isPublic) {
+      const publicChurchId = searchParams.get('churchId') || 'church-sandbees';
+      if (isNeonConfigured()) {
+        const families = await getFamiliesPg(publicChurchId);
+        return NextResponse.json({ success: true, families });
+      }
+      return NextResponse.json({ success: true, families: getFamilies({ userRole: 'priest' }) });
+    }
+
     const auth = await authenticateRequest(request);
     const churchId = resolveChurchId(request, auth.user);
-    const { searchParams } = new URL(request.url);
     const queryRole = (searchParams.get('role') as UserRole) || 'priest';
     const effectiveRole = auth.user?.role || queryRole;
     const isRestrictedRole = effectiveRole === 'servant' || effectiveRole === 'family_leader';

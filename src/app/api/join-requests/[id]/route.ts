@@ -8,6 +8,7 @@ import {
 } from '@/lib/services/neon-service';
 import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { UserRole } from '@/types/organa';
+import { authenticateRequest, isSuperAdmin } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,11 +40,12 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await authenticateRequest(request);
     const body = await request.json();
     const action = body.action; // 'approve' | 'reject'
-    const reviewerRole = (body.reviewerRole as UserRole) || (body.reviewer?.role as UserRole) || 'admin';
-    const reviewerName = body.reviewerName || body.reviewer?.full_name || INITIAL_PERSONAS[reviewerRole]?.full_name || 'إدارة المنظومة';
-    const reviewerId = body.reviewerId || body.reviewer?.id || INITIAL_PERSONAS[reviewerRole]?.id || 'usr-admin';
+    const reviewerRole = auth.user?.role || (body.reviewerRole as UserRole) || (body.reviewer?.role as UserRole) || 'admin';
+    const reviewerName = auth.user?.full_name || body.reviewerName || body.reviewer?.full_name || INITIAL_PERSONAS[reviewerRole]?.full_name || 'إدارة المنظومة';
+    const reviewerId = auth.user?.id || body.reviewerId || body.reviewer?.id || INITIAL_PERSONAS[reviewerRole]?.id || 'usr-admin';
 
     // Verify authorized role
     if (reviewerRole !== 'admin' && reviewerRole !== 'priest' && reviewerRole !== 'service_secretary') {
@@ -51,6 +53,20 @@ export async function PUT(
         { success: false, error: 'غير مصرح لك باتخاذ إجراء على هذا الطلب. الصلاحية مقتصرة على الإدارة، الكاهن، أو أمين الخدمة فقط.' },
         { status: 403 }
       );
+    }
+
+    if (isNeonConfigured() && auth.user && !isSuperAdmin(auth.user)) {
+      const existingReq = await getJoinRequestByIdPg(params.id);
+      if (!existingReq) {
+        return NextResponse.json({ success: false, error: 'الطلب غير موجود' }, { status: 404 });
+      }
+      const reqChurchId = (existingReq as any).church_id || 'church-sandbees';
+      if (reqChurchId !== (auth.user.church_id || 'church-sandbees')) {
+        return NextResponse.json(
+          { success: false, error: 'غير مصرح لك بإدارة طلبات انضمام كنيسة أخرى.' },
+          { status: 403 }
+        );
+      }
     }
 
     const reviewer = {
