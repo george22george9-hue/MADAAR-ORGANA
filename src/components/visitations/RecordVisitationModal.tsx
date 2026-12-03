@@ -79,7 +79,7 @@ export function RecordVisitationModal({
   preSelectedMember = null,
   familyId,
 }: RecordVisitationModalProps) {
-  const { currentUser, currentRole, assignedFamilyId } = useAuth();
+  const { currentUser, currentRole, assignedFamilyId, activeChurch } = useAuth();
 
   // Selected Member
   const [selectedMember, setSelectedMember] = useState<ServedMember | null>(preSelectedMember);
@@ -319,7 +319,7 @@ export function RecordVisitationModal({
                   </span>
                 </div>
                 <p className="text-[11px] text-rose-100 font-medium">
-                  كنيسة الشهيد العظيم مارجرجس بسندبيس — إيبارشية شبرا الخيمة
+                  {activeChurch?.name_ar || 'كنيسة الشهيد العظيم مارجرجس بسندبيس'} — {activeChurch?.diocese || 'إيبارشية شبرا الخيمة'}
                 </p>
               </div>
             </div>

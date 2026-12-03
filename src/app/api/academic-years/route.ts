@@ -54,6 +54,8 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const actorRole = (body.actorRole as UserRole) || 'priest';
     const actor = INITIAL_PERSONAS[actorRole] || { id: 'usr-admin', full_name: 'إدارة المنظومة', role: 'admin' };
@@ -63,7 +65,7 @@ export async function PUT(request: NextRequest) {
         id: actor.id,
         name: actor.full_name,
         role: actor.role,
-      });
+      }, churchId);
       return NextResponse.json({ success: true });
     }
 

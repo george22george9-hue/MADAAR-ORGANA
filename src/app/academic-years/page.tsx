@@ -28,7 +28,7 @@ import { ServantAssignmentTab } from '@/components/academic-years/ServantAssignm
 import { PromotionLogsTab } from '@/components/academic-years/PromotionLogsTab';
 
 export default function AcademicYearsPage() {
-  const { currentRole, canManageUsers } = useAuth();
+  const { currentRole, canManageUsers, activeChurch } = useAuth();
   const [activeTab, setActiveTab] = useState<'years' | 'rules' | 'wizard' | 'servants' | 'logs'>('years');
 
   // State
@@ -76,10 +76,10 @@ export default function AcademicYearsPage() {
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
               <div className="flex flex-col gap-0.5 text-xs font-bold text-[#702C3B] tracking-wide mb-1.5">
-                <span className="text-[10px] text-[#81777A]">مطرانية شبرا الخيمة وتوابعها</span>
+                <span className="text-[10px] text-[#81777A]">{activeChurch?.diocese || 'مطرانية شبرا الخيمة وتوابعها'}</span>
                 <div className="flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-[#702C3B]" />
-                  <span>كنيسة الشهيد العظيم مارجرجس بسندبيس</span>
+                  <span>{activeChurch?.name_ar || 'كنيسة الشهيد العظيم مارجرجس بسندبيس'}</span>
                 </div>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-[#421923] tracking-tight">

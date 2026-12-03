@@ -16,7 +16,7 @@ import { PushSubscriptionPrompt } from '@/components/notifications/PushSubscript
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const { isAuthenticated, isLoadingAuth } = useAuth();
+  const { isAuthenticated, isLoadingAuth, activeChurch } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -33,7 +33,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="w-12 h-12 rounded-2xl bg-[#702C3B] text-white flex items-center justify-center font-bold text-xl mx-auto shadow-md animate-pulse">
             أ
           </div>
-          <div className="text-xs font-bold text-[#421923]">مارجرجس سندبيس — أورجانا</div>
+          <div className="text-xs font-bold text-[#421923]">
+            {activeChurch?.name_ar ? `${activeChurch.name_ar} — أورجانا` : 'منظومة أورجانا'}
+          </div>
         </div>
       </div>
     );

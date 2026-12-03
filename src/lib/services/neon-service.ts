@@ -2618,16 +2618,17 @@ export async function createAcademicYearPg(
 
 export async function activateAcademicYearPg(
   yearId: string,
-  actor?: { id: string; name: string; role: string }
+  actor?: { id: string; name: string; role: string },
+  churchId: string = 'church-sandbees'
 ): Promise<boolean> {
   const pool = getPgPool()!;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // Ensure only one active academic year
-    await client.query(`UPDATE academic_years SET is_active = false, updated_at = now()`);
-    await client.query(`UPDATE academic_years SET is_active = true, is_archived = false, updated_at = now() WHERE id = $1`, [yearId]);
-    await client.query(`UPDATE system_settings SET active_academic_year_id = $1, updated_at = now() WHERE id = 'default'`, [yearId]);
+    // Ensure only one active academic year per church
+    await client.query(`UPDATE academic_years SET is_active = false, updated_at = now() WHERE church_id = $1`, [churchId]);
+    await client.query(`UPDATE academic_years SET is_active = true, is_archived = false, updated_at = now() WHERE id = $1 AND church_id = $2`, [yearId, churchId]);
+    await client.query(`UPDATE system_settings SET active_academic_year_id = $1, updated_at = now() WHERE church_id = $2 OR ($2 = 'church-sandbees' AND id = 'default')`, [yearId, churchId]);
     await client.query('COMMIT');
 
     if (actor) {
@@ -2645,7 +2646,7 @@ export async function activateAcademicYearPg(
 // ====================================================================
 // 15. Promotion Rules Matrix (قواعد انتقال المراحل الدراسية)
 // ====================================================================
-export async function getPromotionRulesPg(): Promise<PromotionRule[]> {
+export async function getPromotionRulesPg(churchId: string = 'church-sandbees'): Promise<PromotionRule[]> {
   const sql = `
     SELECT pr.*, 
            f1.name as from_family_name,
@@ -2653,9 +2654,10 @@ export async function getPromotionRulesPg(): Promise<PromotionRule[]> {
     FROM promotion_rules pr
     LEFT JOIN families f1 ON pr.from_family_id = f1.id
     LEFT JOIN families f2 ON pr.to_family_id = f2.id
+    WHERE pr.church_id = $1
     ORDER BY pr.order_index ASC, pr.from_family_id ASC
   `;
-  const rows = await queryPg(sql);
+  const rows = await queryPg(sql, [churchId]);
   return rows.map((r: any) => ({
     id: r.id,
     from_family_id: r.from_family_id,
@@ -2673,12 +2675,13 @@ export async function getPromotionRulesPg(): Promise<PromotionRule[]> {
 
 export async function savePromotionRulePg(
   rule: Partial<PromotionRule>,
-  actor?: { id: string; name: string; role: string }
+  actor?: { id: string; name: string; role: string },
+  churchId: string = 'church-sandbees'
 ): Promise<PromotionRule> {
   const id = rule.id || `rule-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
   await queryPg(`
-    INSERT INTO promotion_rules (id, from_family_id, from_stage, to_family_id, to_stage, is_graduation, order_index, updated_at)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+    INSERT INTO promotion_rules (id, from_family_id, from_stage, to_family_id, to_stage, is_graduation, order_index, church_id, updated_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
     ON CONFLICT (id) DO UPDATE SET
       from_family_id = EXCLUDED.from_family_id,
       from_stage = EXCLUDED.from_stage,
@@ -2695,13 +2698,14 @@ export async function savePromotionRulePg(
     rule.to_stage || null,
     Boolean(rule.is_graduation),
     rule.order_index || 0,
+    churchId,
   ]);
 
   if (actor) {
     await logAuditActionPg(actor, 'SAVE_PROMOTION_RULE', 'promotion_rules', id, `تعديل قاعدة ترحيل: من ${rule.from_stage} إلى ${rule.to_stage || 'تخرج'}`);
   }
 
-  const all = await getPromotionRulesPg();
+  const all = await getPromotionRulesPg(churchId);
   return all.find(r => r.id === id)!;
 }
 
@@ -2721,9 +2725,10 @@ export async function deletePromotionRulePg(
 // ====================================================================
 export async function getAnnualPromotionPreviewPg(
   fromYearId: string,
-  toYearId: string
+  toYearId: string,
+  churchId: string = 'church-sandbees'
 ): Promise<AnnualPromotionPreview> {
-  const years = await getAcademicYearsPg();
+  const years = await getAcademicYearsPg(churchId);
   const fromYear = years.find(y => y.id === fromYearId);
   const toYear = years.find(y => y.id === toYearId);
   if (!fromYear || !toYear) throw new Error('العام الكنسي المحدد غير صالح');
@@ -2731,13 +2736,13 @@ export async function getAnnualPromotionPreviewPg(
   // Check if promotion was already executed
   const existingLog = await queryOnePg(`
     SELECT * FROM annual_promotion_logs 
-    WHERE from_academic_year_id = $1 AND to_academic_year_id = $2 AND status = 'completed'
-  `, [fromYearId, toYearId]);
+    WHERE from_academic_year_id = $1 AND to_academic_year_id = $2 AND status = 'completed' AND church_id = $3
+  `, [fromYearId, toYearId, churchId]);
 
-  const rules = await getPromotionRulesPg();
-  const members = await getServedMembersPg();
-  const families = await getFamiliesPg();
-  const servants = await getServantsPg();
+  const rules = await getPromotionRulesPg(churchId);
+  const members = await getServedMembersPg(undefined, undefined, churchId);
+  const families = await getFamiliesPg(churchId);
+  const servants = await getServantsPg(undefined, churchId);
 
   // Find servants assigned in the target year (or current baseline)
   const targetServantAssignments = await getServantAcademicAssignmentsPg(toYearId);
@@ -3185,7 +3190,7 @@ export async function rollbackAnnualPromotionPg(
   }
 }
 
-export async function getAnnualPromotionLogsPg(): Promise<AnnualPromotionLog[]> {
+export async function getAnnualPromotionLogsPg(churchId: string = 'church-sandbees'): Promise<AnnualPromotionLog[]> {
   const sql = `
     SELECT apl.*,
            y1.name as from_academic_year_name,
@@ -3193,9 +3198,10 @@ export async function getAnnualPromotionLogsPg(): Promise<AnnualPromotionLog[]> 
     FROM annual_promotion_logs apl
     LEFT JOIN academic_years y1 ON apl.from_academic_year_id = y1.id
     LEFT JOIN academic_years y2 ON apl.to_academic_year_id = y2.id
+    WHERE apl.church_id = $1
     ORDER BY apl.executed_at DESC
   `;
-  const rows = await queryPg(sql);
+  const rows = await queryPg(sql, [churchId]);
   return rows.map((r: any) => ({
     id: r.id,
     from_academic_year_id: r.from_academic_year_id,
@@ -3845,6 +3851,7 @@ export async function runAbsenceAnalysisEnginePg(
     familyId?: string;
     stage?: string;
     thresholds?: Partial<AbsenceEngineThresholds>;
+    churchId?: string;
   }
 ): Promise<{
   analyzedMembersCount: number;
@@ -3873,13 +3880,15 @@ export async function runAbsenceAnalysisEnginePg(
     new_member: 0,
   };
 
+  const engineChurchId = options?.churchId || 'church-sandbees';
+
   // 1. Fetch only meetings that actually took place and are marked 'completed'
   let meetingsSql = `
     SELECT id, family_id, date, title, academic_year_id
     FROM meetings
-    WHERE status = 'completed' AND academic_year_id = $1 AND date <= CURRENT_DATE
+    WHERE status = 'completed' AND academic_year_id = $1 AND date <= CURRENT_DATE AND church_id = $2
   `;
-  const mParams: any[] = [academicYearId];
+  const mParams: any[] = [academicYearId, engineChurchId];
   if (options?.familyId) {
     mParams.push(options.familyId);
     meetingsSql += ` AND family_id = $${mParams.length}`;
@@ -3900,9 +3909,9 @@ export async function runAbsenceAnalysisEnginePg(
   let membersSql = `
     SELECT id, full_name, code, current_family_id, stage, assigned_servant_id, registration_date
     FROM served_members
-    WHERE is_active = true AND stage NOT IN ('خريج', 'متوقف')
+    WHERE is_active = true AND stage NOT IN ('خريج', 'متوقف') AND church_id = $1
   `;
-  const memParams: any[] = [];
+  const memParams: any[] = [engineChurchId];
   if (options?.familyId) {
     memParams.push(options.familyId);
     membersSql += ` AND current_family_id = $${memParams.length}`;

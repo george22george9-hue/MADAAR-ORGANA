@@ -3,11 +3,14 @@ import {
   isNeonConfigured,
   getAnnualPromotionPreviewPg,
 } from '@/lib/services/neon-service';
+import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const fromYear = searchParams.get('fromYear');
     const toYear = searchParams.get('toYear');
@@ -17,7 +20,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (isNeonConfigured()) {
-      const preview = await getAnnualPromotionPreviewPg(fromYear, toYear);
+      const preview = await getAnnualPromotionPreviewPg(fromYear, toYear, churchId);
       return NextResponse.json({ success: true, preview });
     }
 

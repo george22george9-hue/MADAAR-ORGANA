@@ -33,7 +33,7 @@ import { useAuth } from '@/lib/context/auth-context';
 import { PriestServantsReport } from '@/components/dashboard/PriestServantsReport';
 
 export function PriestDashboard() {
-  const { currentRole, currentUser } = useAuth();
+  const { currentRole, currentUser, activeChurch } = useAuth();
   const [data, setData] = useState<any>({
     servantsCount: 0,
     membersCount: 0,
@@ -99,10 +99,10 @@ ${(data.familyStats || []).map((f: any) => `• ${f.name}: ${f.members_count || 
 
         <div className="mt-3 pt-2.5 border-t border-white/15 flex flex-col gap-0.5">
           <span className="text-xs text-white/90 font-bold tracking-wide">
-            مطرانية شبرا الخيمة وتوابعها
+            {activeChurch?.diocese || 'مطرانية شبرا الخيمة وتوابعها'}
           </span>
           <span className="text-sm text-amber-300 font-extrabold tracking-wide">
-            كنيسة الشهيد العظيم مارجرجس بسندبيس
+            {activeChurch?.name_ar || 'كنيسة الشهيد العظيم مارجرجس بسندبيس'}
           </span>
         </div>
       </div>

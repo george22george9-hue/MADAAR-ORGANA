@@ -22,7 +22,7 @@ function urlBase64ToUint8Array(base64String: string) {
 }
 
 export function PushSubscriptionPrompt() {
-  const { currentUser, isAuthenticated } = useAuth();
+  const { currentUser, isAuthenticated, activeChurch } = useAuth();
   const [isSupported, setIsSupported] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | null>(null);
   const [isSubscribing, setIsSubscribing] = useState(false);
@@ -170,7 +170,7 @@ export function PushSubscriptionPrompt() {
                     تفعيل إشعارات شاشة الهاتف 📱
                   </h4>
                   <p className="text-[11px] text-[#81777A] mt-0.5">
-                    كنيسة مارجرجس بسندبيس
+                    {activeChurch?.name_ar || 'كنيسة مارجرجس بسندبيس'}
                   </p>
                 </div>
               </div>

@@ -239,16 +239,13 @@ export default function LoginPage() {
           </div>
           <div>
             <div className="text-xs font-bold text-[#702C3B] tracking-wide mb-0.5">
-              مطرانية شبرا الخيمة وتوابعها
+              منصة إدارة الكنائس والخدمات الكنسية
             </div>
             <h1 className="text-xl md:text-2xl font-bold text-[#421923] tracking-tight">
               أورجانا | ORGANA
             </h1>
-            <p className="text-xs font-semibold text-[#421923] mt-0.5">
-              كنيسة الشهيد العظيم مارجرجس بسندبيس
-            </p>
             <p className="text-[11px] text-[#81777A] mt-0.5">
-              منظومة إدارة خدمة الكنيسة ومدارس الأحد • العام الكنسي 2026–2027
+              منظومة إدارة الخدمة ومدارس الأحد • العام الكنسي 2026–2027
             </p>
           </div>
         </div>

@@ -96,11 +96,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const churchId = resolveChurchId(request, auth.user);
     const body = await request.json().catch(() => ({}));
     let targetYearId = body.academicYearId;
 
     if (!targetYearId && isNeonConfigured()) {
-      const activeYear = await getActiveAcademicYearPg();
+      const activeYear = await getActiveAcademicYearPg(churchId);
       targetYearId = activeYear?.id || 'ay-2026-2027';
     }
 
@@ -111,6 +112,7 @@ export async function POST(request: NextRequest) {
         familyId: targetFamily || undefined,
         stage: body.stage || undefined,
         thresholds: body.thresholds || undefined,
+        churchId,
       });
 
       await logAuditActionPg(

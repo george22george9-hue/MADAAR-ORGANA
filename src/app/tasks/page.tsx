@@ -37,7 +37,7 @@ import {
 import { getWhatsAppUrl, getPastoralVisitationMessage } from '@/lib/utils/whatsapp';
 
 export default function TasksPage() {
-  const { currentRole, currentUser, assignedFamilyId } = useAuth();
+  const { currentRole, currentUser, assignedFamilyId, activeChurch } = useAuth();
   const isPriest = currentRole === 'priest';
   const isAdmin = currentRole === 'admin';
   const isFamilyLeader = currentRole === 'family_leader';
@@ -183,7 +183,7 @@ export default function TasksPage() {
                   الافتقاد والرعاية الميدانية
                 </h1>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FAF5F6] text-[#702C3B] border border-[#EAE3E4]">
-                  كنيسة مارجرجس بسندبيس
+                  {activeChurch?.name_ar || 'كنيسة مارجرجس بسندبيس'}
                 </span>
               </div>
               <p className="text-xs text-[#81777A] leading-relaxed">

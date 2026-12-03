@@ -76,11 +76,11 @@ export async function POST(request: NextRequest) {
         const isFresh = notif.created_at && (Date.now() - new Date(notif.created_at).getTime() < 60000);
         if (isFresh) {
           sendPushToAllPg({
-            title: '📓 كشكول الخدمة — مارجرجس سندبيس',
+            title: `📓 كشكول الخدمة`,
             body: notif.message,
             url: '/notebooks',
             tag: 'tuesday-prep',
-          }).catch(console.error);
+          }, churchId).catch(console.error);
         }
         return NextResponse.json({ success: true, notification: notif });
       }
@@ -171,13 +171,13 @@ export async function POST(request: NextRequest) {
         church_id: churchId,
       });
 
-      // Deliver lock-screen push notification to all servants
+      // Deliver lock-screen push notification to all servants in THIS church
       sendPushToAllPg({
-        title: `${enforcedTitle} — مارجرجس سندبيس`,
+        title: `${enforcedTitle}`,
         body: message,
         url: '/alerts',
         tag: 'church-broadcast',
-      }).catch(console.error);
+      }, churchId).catch(console.error);
 
       return NextResponse.json({ success: true, notification: notif });
     }

@@ -35,7 +35,10 @@ export async function POST(request: NextRequest) {
                 COALESCE(u.church_id, 'church-sandbees') as church_id,
                 COALESCE(u.is_super_admin, false) as is_super_admin,
                 c.name_ar as church_name_ar,
-                c.service_name as church_service_name
+                c.service_name as church_service_name,
+                c.diocese as church_diocese,
+                c.logo_letter as church_logo_letter,
+                c.primary_color as church_primary_color
          FROM users u
          LEFT JOIN churches c ON c.id = COALESCE(u.church_id, 'church-sandbees')
          WHERE u.phone = $1 OR u.phone = $2 OR LOWER(u.email) = LOWER($1)`,

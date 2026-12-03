@@ -244,6 +244,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           id: activeChurchId,
           name_ar: currentUser.church_name_ar,
           service_name: currentUser.church_service_name || 'خدمة مدارس الأحد',
+          diocese: (currentUser as any).church_diocese || '',
+          logo_letter: (currentUser as any).church_logo_letter || 'أ',
+          primary_color: (currentUser as any).church_primary_color || '#702C3B',
           is_active: true,
         }
       : null);

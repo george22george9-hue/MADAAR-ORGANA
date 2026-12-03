@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 export function FamilyLeaderDashboard() {
-  const { currentUser, assignedFamilyId } = useAuth();
+  const { currentUser, assignedFamilyId, activeChurch } = useAuth();
   const [data, setData] = useState<any>({
     family: null,
     membersCount: 0,
@@ -57,10 +57,10 @@ export function FamilyLeaderDashboard() {
         </p>
         <div className="mt-3 pt-2.5 border-t border-white/15 flex flex-col gap-0.5">
           <span className="text-xs text-white/90 font-bold tracking-wide">
-            مطرانية شبرا الخيمة وتوابعها
+            {activeChurch?.diocese || 'مطرانية شبرا الخيمة وتوابعها'}
           </span>
           <span className="text-sm text-amber-300 font-extrabold tracking-wide">
-            كنيسة الشهيد العظيم مارجرجس بسندبيس
+            {activeChurch?.name_ar || 'كنيسة الشهيد العظيم مارجرجس بسندبيس'}
           </span>
         </div>
       </div>

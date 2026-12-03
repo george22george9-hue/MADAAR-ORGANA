@@ -74,6 +74,9 @@ export async function authenticateRequest(request: NextRequest): Promise<AuthRes
                 COALESCE(u.is_super_admin, false) as is_super_admin,
                 c.name_ar as church_name_ar,
                 c.service_name as church_service_name,
+                c.diocese as church_diocese,
+                c.logo_letter as church_logo_letter,
+                c.primary_color as church_primary_color,
                 COALESCE(u.assigned_family_id, fs.family_id) as assigned_family_id, 
                 COALESCE(u.assigned_stage, fs.stage, s.assigned_stage) as assigned_stage, 
                 u.confession_father
