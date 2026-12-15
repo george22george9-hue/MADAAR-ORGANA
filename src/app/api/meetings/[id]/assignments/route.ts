@@ -4,17 +4,17 @@ import {
   updateActivityAssignmentStatus,
   removeServantFromActivity,
 } from '@/lib/services/organa-service';
-import { INITIAL_PERSONAS } from '@/lib/constants/personas';
-import { UserRole } from '@/types/organa';
+import { authenticateRequest } from '@/lib/auth/server-auth';
 
 export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     const body = await request.json();
-    const actorRole = (body.actorRole as UserRole) || 'family_leader';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     const assignment = assignServantToActivity(body, actor);
     return NextResponse.json({ success: true, assignment });
@@ -28,10 +28,11 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     const body = await request.json();
     const { assignmentId, updates } = body;
-    const actorRole = (body.actorRole as UserRole) || 'family_leader';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     updateActivityAssignmentStatus(assignmentId, updates, actor);
     return NextResponse.json({ success: true });
@@ -45,10 +46,11 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     const { searchParams } = new URL(request.url);
     const assignmentId = searchParams.get('assignmentId');
-    const actorRole = (searchParams.get('actorRole') as UserRole) || 'family_leader';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     if (!assignmentId) {
       return NextResponse.json({ success: false, error: 'assignmentId required' }, { status: 400 });

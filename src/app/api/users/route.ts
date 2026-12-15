@@ -8,7 +8,6 @@ import {
   updateUserPg,
   deleteUserPg,
 } from '@/lib/services/neon-service';
-import { INITIAL_PERSONAS } from '@/lib/constants/personas';
 import { UserRole } from '@/types/organa';
 import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
@@ -17,6 +16,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     if (isNeonConfigured()) {
       const users = await getUsersPg(churchId);
@@ -34,9 +34,10 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
-    const actorRole = auth.user?.role || (body.actorRole as UserRole) || 'admin';
+    const actorRole = auth.user.role;
     const targetRole = body.role as UserRole;
 
     // Strict Security Rule:
@@ -58,7 +59,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, user });
     }
 
-    const actor = INITIAL_PERSONAS[actorRole] || INITIAL_PERSONAS.admin;
+    const actor = auth.user;
     const user = createUser(body, actor);
     return NextResponse.json({ success: true, user });
   } catch (err: any) {
@@ -69,10 +70,11 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const { id, ...updates } = body;
-    const actorRole = auth.user?.role || (body.actorRole as UserRole) || 'admin';
+    const actorRole = auth.user.role;
 
     if (isNeonConfigured()) {
       const existing = await getUserByIdPg(id);
@@ -100,7 +102,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const actor = INITIAL_PERSONAS[actorRole] || INITIAL_PERSONAS.admin;
+    const actor = auth.user;
     const user = updateUser(id, updates, actor);
     return NextResponse.json({ success: true, user });
   } catch (err: any) {
@@ -111,10 +113,11 @@ export async function PUT(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-    const actorRole = auth.user?.role || (searchParams.get('actorRole') as UserRole) || 'admin';
+    const actorRole = auth.user.role;
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'معرّف الحساب مطلوب' }, { status: 400 });
@@ -136,7 +139,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ success: true, message: 'تم حذف الحساب بنجاح' });
     }
 
-    const actor = INITIAL_PERSONAS[actorRole] || INITIAL_PERSONAS.admin;
+    const actor = auth.user;
     deleteUser(id, actor);
     return NextResponse.json({ success: true, message: 'تم حذف الحساب بنجاح' });
   } catch (err: any) {

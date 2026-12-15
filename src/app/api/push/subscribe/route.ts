@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { savePushSubscriptionPg, VAPID_PUBLIC_KEY } from '@/lib/services/push-service';
+import { authenticateRequest } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,8 +19,11 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     const body = await request.json();
-    const { userId, subscription, userAgent } = body;
+    const { subscription, userAgent } = body;
+    const userId = auth.user.id;
 
     if (!userId || !subscription || !subscription.endpoint) {
       return NextResponse.json(

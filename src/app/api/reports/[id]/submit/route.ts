@@ -7,8 +7,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { submitWeeklyReport } from '@/lib/services/organa-service';
 import { isNeonConfigured, getWeeklyReportByIdPg, submitWeeklyReportPg } from '@/lib/services/neon-service';
-import { INITIAL_PERSONAS } from '@/lib/constants/personas';
-import { UserRole } from '@/types/organa';
 import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
@@ -19,10 +17,10 @@ export async function POST(
 ) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const body = await request.json().catch(() => ({}));
-    const actorRole = (body.actorRole as UserRole) || 'family_leader';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     if (isNeonConfigured()) {
       const existing = await getWeeklyReportByIdPg(params.id, churchId);

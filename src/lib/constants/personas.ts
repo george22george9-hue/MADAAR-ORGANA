@@ -10,7 +10,6 @@ export const INITIAL_PERSONAS: Record<UserRole, ChurchUser> = {
     role: 'admin',
     avatar_url: '/avatars/admin.jpg',
     is_active: true,
-    password_hash: 'George-O229',
     created_at: '2026-09-01T00:00:00.000Z',
     updated_at: '2026-09-01T00:00:00.000Z',
   },

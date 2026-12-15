@@ -183,7 +183,8 @@ export function createUser(userData: {
   password?: string;
 }, actor: ChurchUser): ChurchUser {
   const id = `usr-${Date.now()}`;
-  const pass = userData.password || 'organa2026';
+  if (!userData.password) throw new Error('Password is required');
+  const pass = userData.password;
   const email = userData.email?.trim() || `${userData.phone.trim()}@organa.eg`;
   db.prepare(`
     INSERT INTO users (id, email, full_name, phone, role, assigned_family_id, confession_father, is_active, password_hash)
@@ -353,7 +354,7 @@ export function createJoinRequest(data: {
     cleanName,
     cleanPhone,
     data.email?.trim() || null,
-    data.password || 'organa2026',
+    data.password || (() => { throw new Error('Password is required'); })(),
     data.requestedRole,
     data.requestedFamilyId,
     data.notes?.trim() || null

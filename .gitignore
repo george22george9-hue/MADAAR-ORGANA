@@ -42,3 +42,14 @@ data/*.db-shm
 data/*.backup
 *.log
 
+# secrets and local data (already-tracked files are NOT removed by this)
+.env
+.env.*
+!.env.example
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+backups/
+*.db
+*.sqlite
+*.sqlite3

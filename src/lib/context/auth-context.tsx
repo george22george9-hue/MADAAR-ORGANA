@@ -13,54 +13,6 @@ export { INITIAL_PERSONAS };
 
 const DEFAULT_CHURCH_ID = 'church-sandbees';
 
-// Install client-side fetch header interceptor once so every /api/* call
-// automatically carries x-user-id, x-user-role, and x-church-id.
-if (typeof window !== 'undefined' && !(window as any).__organaFetchPatched) {
-  (window as any).__organaFetchPatched = true;
-  const originalFetch = window.fetch.bind(window);
-  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-    try {
-      const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (urlStr && (urlStr.startsWith('/api/') || urlStr.includes('/api/'))) {
-        const savedUserStr = localStorage.getItem('organa_user');
-        const savedChurchId = localStorage.getItem('organa_church_id');
-        const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
-
-        if (savedUserStr) {
-          try {
-            const parsed = JSON.parse(savedUserStr);
-            if (parsed?.id && !headers.has('x-user-id')) {
-              headers.set('x-user-id', parsed.id);
-            }
-            if (parsed?.role && !headers.has('x-user-role')) {
-              headers.set('x-user-role', parsed.role);
-            }
-            if (parsed?.assigned_family_id && !headers.has('x-user-family-id')) {
-              headers.set('x-user-family-id', parsed.assigned_family_id);
-            }
-            const isSuper = Boolean(parsed?.is_super_admin || parsed?.id === 'usr-admin');
-            const effectiveChurch = isSuper
-              ? (savedChurchId || parsed?.church_id || DEFAULT_CHURCH_ID)
-              : (parsed?.church_id || DEFAULT_CHURCH_ID);
-            if (!headers.has('x-church-id')) {
-              headers.set('x-church-id', effectiveChurch);
-            }
-          } catch {
-            // ignore JSON parse errors
-          }
-        } else if (savedChurchId && !headers.has('x-church-id')) {
-          headers.set('x-church-id', savedChurchId);
-        }
-
-        return originalFetch(input, { ...init, headers });
-      }
-    } catch {
-      // fallback to original fetch
-    }
-    return originalFetch(input, init);
-  };
-}
-
 interface AuthContextType {
   currentUser: ChurchUser;
   currentRole: UserRole;
@@ -115,65 +67,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const savedRole = localStorage.getItem('organa_role') as UserRole | null;
-        const savedUserStr = localStorage.getItem('organa_user');
-        const savedChurchId = localStorage.getItem('organa_church_id');
-
-        if (savedRole && savedUserStr) {
-          const parsed = JSON.parse(savedUserStr);
-          if (parsed && parsed.id && parsed.role) {
-            setCurrentRole(parsed.role);
-            setCurrentUser(parsed);
-            setIsAuthenticated(true);
-
-            const isSuper = Boolean(parsed.is_super_admin || parsed.id === 'usr-admin');
-            const effectiveChurch = isSuper
-              ? (savedChurchId || parsed.church_id || DEFAULT_CHURCH_ID)
-              : (parsed.church_id || DEFAULT_CHURCH_ID);
-
-            setActiveChurchId(effectiveChurch);
-            localStorage.setItem('organa_church_id', effectiveChurch);
-            syncChurchCookie(effectiveChurch);
-
-            // Fast background verification with server
-            if (parsed.id !== 'usr-admin') {
-              fetch('/api/auth/verify', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId: parsed.id, phone: parsed.phone }),
-              })
-                .then((r) => r.json())
-                .then((data) => {
-                  if (data && data.valid === false) {
-                    localStorage.removeItem('organa_role');
-                    localStorage.removeItem('organa_user');
-                    localStorage.removeItem('organa_church_id');
-                    setIsAuthenticated(false);
-                    setCurrentRole('servant');
-                    setCurrentUser(INITIAL_PERSONAS.servant);
-                    if (window.location.pathname !== '/login') {
-                      window.location.href = '/login?evicted=1';
-                    }
-                  }
-                })
-                .catch(() => {});
-            }
-          } else {
-            setIsAuthenticated(false);
-          }
+    let cancelled = false;
+    fetch('/api/auth/verify', { method: 'POST' })
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.valid && data.user) {
+          const user = data.user as ChurchUser;
+          setCurrentUser(user);
+          setCurrentRole(user.role);
+          setIsAuthenticated(true);
+          const savedChurchId = localStorage.getItem('organa_church_id');
+          const isSuper = Boolean(user.is_super_admin);
+          const effectiveChurch = isSuper ? (savedChurchId || user.church_id || DEFAULT_CHURCH_ID) : (user.church_id || DEFAULT_CHURCH_ID);
+          setActiveChurchId(effectiveChurch);
+          localStorage.setItem('organa_user', JSON.stringify(user));
+          localStorage.setItem('organa_role', user.role);
+          localStorage.setItem('organa_church_id', effectiveChurch);
+          syncChurchCookie(effectiveChurch);
         } else {
+          localStorage.removeItem('organa_role');
+          localStorage.removeItem('organa_user');
           setIsAuthenticated(false);
         }
-      } catch {
-        setIsAuthenticated(false);
-      } finally {
-        setIsLoadingAuth(false);
-      }
-    } else {
-      setIsLoadingAuth(false);
-    }
+      })
+      .catch(() => { if (!cancelled) setIsAuthenticated(false); })
+      .finally(() => { if (!cancelled) setIsLoadingAuth(false); });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -182,23 +102,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isAuthenticated, refreshChurches]);
 
-  const switchRole = (role: UserRole) => {
-    if (INITIAL_PERSONAS[role]) {
-      setCurrentRole(role);
-      setCurrentUser(INITIAL_PERSONAS[role]);
-      setIsAuthenticated(true);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('organa_role', role);
-        localStorage.setItem('organa_user', JSON.stringify(INITIAL_PERSONAS[role]));
-      }
-    }
+  const switchRole = (_role: UserRole) => {
+    // Role switching / impersonation is disabled. Identity comes from login.
   };
 
   const loginAs = (role: UserRole, customUser?: Partial<ChurchUser>) => {
-    const basePersona = INITIAL_PERSONAS[role] || INITIAL_PERSONAS.servant;
-    const resolvedUser: ChurchUser = customUser
-      ? { ...basePersona, ...customUser, role }
-      : basePersona;
+    if (!customUser?.id) return;
+    const resolvedUser = { ...customUser, role } as ChurchUser;
 
     const effectiveChurch = resolvedUser.church_id || DEFAULT_CHURCH_ID;
     setCurrentRole(role);
@@ -215,6 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     if (typeof window !== 'undefined') {
       localStorage.removeItem('organa_role');
       localStorage.removeItem('organa_user');

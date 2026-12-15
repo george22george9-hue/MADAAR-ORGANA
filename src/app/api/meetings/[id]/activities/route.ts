@@ -4,17 +4,17 @@ import {
   updateMeetingActivity,
   deleteMeetingActivity,
 } from '@/lib/services/organa-service';
-import { INITIAL_PERSONAS } from '@/lib/constants/personas';
-import { UserRole } from '@/types/organa';
+import { authenticateRequest } from '@/lib/auth/server-auth';
 
 export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     const body = await request.json();
-    const actorRole = (body.actorRole as UserRole) || 'family_leader';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     const activity = addMeetingActivity(
       params.id,
@@ -34,6 +34,8 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     const body = await request.json();
     const { activityId, ...updates } = body;
     updateMeetingActivity(activityId, updates);
@@ -48,10 +50,11 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     const { searchParams } = new URL(request.url);
     const activityId = searchParams.get('activityId');
-    const actorRole = (searchParams.get('actorRole') as UserRole) || 'family_leader';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     if (!activityId) {
       return NextResponse.json({ success: false, error: 'activityId required' }, { status: 400 });

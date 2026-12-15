@@ -175,7 +175,8 @@ export async function POST(request: NextRequest) {
       // 4. Create initial manager user for this church if provided
       if (leader_name && leader_name.trim() && leader_phone && leader_phone.trim()) {
         const cleanPhone = normalizePhone(leader_phone.trim()) || leader_phone.trim();
-        const rawPassword = leader_password?.trim() || '123456';
+        if (!leader_password?.trim()) throw new Error('Leader password is required');
+        const rawPassword = leader_password.trim();
         const hashed = await hashPassword(rawPassword);
         const userId = `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
         const role = ['admin', 'priest', 'service_secretary'].includes(leader_role)

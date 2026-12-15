@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 // ====================================================================
 // ORGANA Neon Cloud PostgreSQL Service Layer
 // 100% Persistent, Reliable Cloud Data Operations
@@ -160,7 +161,8 @@ export async function createUserPg(data: {
   const rawPhone = data.phone.trim();
   const cleanPhone = normalizePhone(rawPhone) || rawPhone;
   const id = `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-  const rawPass = data.password ? data.password.trim() : 'George-O229';
+  if (!data.password?.trim()) throw new Error('Password is required');
+  const rawPass = data.password.trim();
   const passwordHash = await hashPassword(rawPass);
 
   await queryPg(`
@@ -421,7 +423,8 @@ export async function createJoinRequestPg(data: {
 }): Promise<JoinRequest> {
   const churchId = data.churchId || 'church-sandbees';
   const id = `req-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-  const rawPass = data.password?.trim() || 'George-O229';
+  if (!data.password?.trim()) throw new Error('Password is required');
+  const rawPass = data.password.trim();
   const passwordHash = await hashPassword(rawPass);
 
   await queryPg(`
@@ -519,7 +522,7 @@ export async function approveJoinRequestPg(
 
     const finalPassHash = req.password_hash
       ? (req.password_hash.startsWith('$2') ? req.password_hash : await hashPassword(req.password_hash))
-      : await hashPassword('George-O229');
+      : await hashPassword(crypto.randomUUID());
 
     const reqChurchId = (req as any).church_id || 'church-sandbees';
 
@@ -997,7 +1000,7 @@ export async function createServantPg(data: {
     );
   } else {
     userId = `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-    const defaultHash = await hashPassword('George-O229');
+    const defaultHash = await hashPassword(crypto.randomUUID());
     await queryPg(`
       INSERT INTO users (id, email, full_name, phone, role, church_id, is_super_admin, assigned_family_id, assigned_stage, confession_father, password_hash, is_active)
       VALUES ($1, $2, $3, $4, 'servant', $5, false, $6, $7, $8, $9, true)

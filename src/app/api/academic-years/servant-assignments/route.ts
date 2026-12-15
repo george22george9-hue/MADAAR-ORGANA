@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { authenticateRequest, canManageAll } from '@/lib/auth/server-auth';
 import {
   getServantAcademicAssignmentsPg,
   saveServantAcademicAssignmentsPg,
@@ -7,8 +8,10 @@ import {
   getActiveAcademicYearPg,
 } from '@/lib/services/neon-service';
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
     const { searchParams } = new URL(request.url);
     let yearId = searchParams.get('yearId');
     if (!yearId) {
@@ -31,10 +34,14 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+    if (!canManageAll(auth.user)) return NextResponse.json({ success: false, error: 'غير مصرح' }, { status: 403 });
     const body = await request.json();
-    const { action, actor = { id: 'usr-admin', name: 'أدمن النظام', role: 'admin' } } = body;
+    const { action } = body;
+    const actor = { id: auth.user.id, name: auth.user.full_name, role: auth.user.role };
 
     if (action === 'save') {
       const { academicYearId, assignments } = body;
