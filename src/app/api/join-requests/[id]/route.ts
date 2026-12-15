@@ -6,9 +6,7 @@ import {
   approveJoinRequestPg,
   rejectJoinRequestPg,
 } from '@/lib/services/neon-service';
-import { INITIAL_PERSONAS } from '@/lib/constants/personas';
-import { UserRole } from '@/types/organa';
-import { authenticateRequest, isSuperAdmin } from '@/lib/auth/server-auth';
+import { authenticateRequest, canManageAll, isSuperAdmin } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +15,9 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+    if (!canManageAll(auth.user)) return NextResponse.json({ success: false, error: 'غير مصرح' }, { status: 403 });
     if (isNeonConfigured()) {
       const reqItem = await getJoinRequestByIdPg(params.id);
       if (!reqItem) {
@@ -41,11 +42,12 @@ export async function PUT(
 ) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const body = await request.json();
     const action = body.action; // 'approve' | 'reject'
-    const reviewerRole = auth.user?.role || (body.reviewerRole as UserRole) || (body.reviewer?.role as UserRole) || 'admin';
-    const reviewerName = auth.user?.full_name || body.reviewerName || body.reviewer?.full_name || INITIAL_PERSONAS[reviewerRole]?.full_name || 'إدارة المنظومة';
-    const reviewerId = auth.user?.id || body.reviewerId || body.reviewer?.id || INITIAL_PERSONAS[reviewerRole]?.id || 'usr-admin';
+    const reviewerRole = auth.user.role;
+    const reviewerName = auth.user.full_name;
+    const reviewerId = auth.user.id;
 
     // Verify authorized role
     if (reviewerRole !== 'admin' && reviewerRole !== 'priest' && reviewerRole !== 'service_secretary') {

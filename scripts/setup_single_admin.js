@@ -3,6 +3,10 @@ const db = new Database('./data/organa.db');
 
 console.log('--- PURGING ALL USERS EXCEPT ADMIN ---');
 
+if (process.env.CONFIRM_DESTRUCTIVE_ADMIN_RESET !== 'yes' || !process.env.ADMIN_PASSWORD) {
+  throw new Error('Refusing destructive admin reset. Set CONFIRM_DESTRUCTIVE_ADMIN_RESET=yes and ADMIN_PASSWORD explicitly.');
+}
+
 const transaction = db.transaction(() => {
   // 1. Delete all users except usr-admin
   const del = db.prepare("DELETE FROM users WHERE id != 'usr-admin'").run();
@@ -20,9 +24,9 @@ const transaction = db.transaction(() => {
       'admin',
       NULL,
       1,
-      'George-O229'
+      ?
     )
-  `).run();
+  `).run(process.env.ADMIN_PASSWORD);
 
   // 3. Ensure no dangling servants or requests
   db.prepare("DELETE FROM servants").run();

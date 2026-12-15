@@ -2,12 +2,14 @@
   "name": "organa",
   "version": "1.0.0",
   "private": true,
-  "description": "ORGANA — Church Service & Sunday School Management Platform for The Great Martyr St. George Church – Sandbees, Egypt by MADAAR Technologies",
+  "description": "ORGANA \u2014 Church Service & Sunday School Management Platform for The Great Martyr St. George Church \u2013 Sandbees, Egypt by MADAAR Technologies",
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p 3000",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "engines": {
     "node": "22.x"

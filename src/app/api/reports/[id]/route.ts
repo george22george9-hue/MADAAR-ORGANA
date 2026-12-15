@@ -7,8 +7,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getWeeklyReportById, updateWeeklyReport } from '@/lib/services/organa-service';
 import { isNeonConfigured, getWeeklyReportByIdPg, updateWeeklyReportPg } from '@/lib/services/neon-service';
-import { INITIAL_PERSONAS } from '@/lib/constants/personas';
-import { UserRole } from '@/types/organa';
 import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
@@ -19,12 +17,13 @@ export async function GET(
 ) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
-    const role = (searchParams.get('role') as UserRole) || 'priest';
+    const role = auth.user.role;
     let userFamilyId = searchParams.get('userFamilyId') || searchParams.get('familyId') || undefined;
     if ((role === 'servant' || role === 'family_leader') && !userFamilyId) {
-      userFamilyId = INITIAL_PERSONAS[role]?.assigned_family_id || undefined;
+      userFamilyId = auth.user.assigned_family_id || undefined;
     }
 
     if (isNeonConfigured()) {
@@ -51,10 +50,10 @@ export async function PUT(
 ) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
-    const actorRole = (body.actorRole as UserRole) || 'family_leader';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     if (isNeonConfigured()) {
       const existing = await getWeeklyReportByIdPg(params.id, churchId);

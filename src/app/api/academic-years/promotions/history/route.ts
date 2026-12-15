@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const logs = await getAnnualPromotionLogsPg(churchId);
     return NextResponse.json({ success: true, logs });

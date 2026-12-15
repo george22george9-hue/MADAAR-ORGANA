@@ -19,7 +19,7 @@ db.exec(`
     avatar_url TEXT,
     assigned_family_id TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,
-    password_hash TEXT DEFAULT 'organa2026',
+    password_hash TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (assigned_family_id) REFERENCES families(id) ON DELETE SET NULL
@@ -39,7 +39,7 @@ db.exec(`
     full_name TEXT NOT NULL,
     phone TEXT NOT NULL,
     email TEXT,
-    password_hash TEXT DEFAULT 'organa2026',
+    password_hash TEXT,
     requested_role TEXT NOT NULL CHECK (requested_role IN ('family_leader', 'servant')),
     requested_family_id TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),

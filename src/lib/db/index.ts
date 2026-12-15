@@ -111,7 +111,7 @@ function initSchema(db: Database.Database) {
       avatar_url TEXT,
       assigned_family_id TEXT,
       is_active INTEGER NOT NULL DEFAULT 1,
-      password_hash TEXT DEFAULT 'organa2026',
+      password_hash TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (assigned_family_id) REFERENCES families(id) ON DELETE SET NULL

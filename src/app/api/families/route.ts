@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getFamilies, createFamily, updateFamily } from '@/lib/services/organa-service';
 import { isNeonConfigured, getFamiliesPg, getFamilyByIdPg, createFamilyPg, updateFamilyPg } from '@/lib/services/neon-service';
-import { INITIAL_PERSONAS } from '@/lib/constants/personas';
-import { UserRole } from '@/types/organa';
 import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
@@ -22,14 +20,14 @@ export async function GET(request: NextRequest) {
     }
 
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
-    const queryRole = (searchParams.get('role') as UserRole) || 'priest';
-    const effectiveRole = auth.user?.role || queryRole;
+    const effectiveRole = auth.user.role;
     const isRestrictedRole = effectiveRole === 'servant' || effectiveRole === 'family_leader';
 
     let familyId: string | undefined = undefined;
     if (isRestrictedRole) {
-      familyId = auth.user?.assigned_family_id || searchParams.get('userFamilyId') || INITIAL_PERSONAS[effectiveRole]?.assigned_family_id || undefined;
+      familyId = auth.user.assigned_family_id || undefined;
     } else {
       familyId = searchParams.get('familyId') || undefined;
     }
@@ -55,10 +53,10 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
-    const actorRole = (body.actorRole as UserRole) || 'priest';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     if (isNeonConfigured()) {
       const family = await createFamilyPg({ ...body, church_id: churchId });
@@ -75,11 +73,11 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const { id, ...data } = body;
-    const actorRole = (body.actorRole as UserRole) || 'priest';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     if (isNeonConfigured()) {
       const existing = await getFamilyByIdPg(id, churchId);

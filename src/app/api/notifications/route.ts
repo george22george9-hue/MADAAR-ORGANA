@@ -16,16 +16,17 @@ import {
 } from '@/lib/services/neon-service';
 import { sendPushToAllPg, sendPushToUserPg } from '@/lib/services/push-service';
 import { UserRole } from '@/types/organa';
-import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
+import { authenticateRequest, canManageAll, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId') || undefined;
+    const userId = auth.user.id;
     const familyId = searchParams.get('familyId') || undefined;
     const history = searchParams.get('history') === 'true';
 
@@ -44,9 +45,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const action = body.action || 'broadcast';
+    if (action !== 'mark_read' && !canManageAll(auth.user)) return NextResponse.json({ success: false, error: 'غير مصرح' }, { status: 403 });
 
     // 1. Mark notification as read
     if (action === 'mark_read') {
@@ -70,7 +73,7 @@ export async function POST(request: NextRequest) {
 
     // 2. Trigger Tuesday Notebook Preparation Reminder
     if (action === 'tuesday_reminder') {
-      const senderName = body.senderName || 'إدارة الأبلكيشن';
+      const senderName = auth.user.full_name;
       if (isNeonConfigured()) {
         const notif = await sendTuesdayNotebookReminderPg(senderName, churchId);
         // Deliver lock-screen push notification only if fresh (created in the last 60 seconds)
@@ -89,7 +92,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Broadcast Message with Strict Role & Sender Enforcement (محدش يقدر يبعت باسم التاني)
-    const clientRole = (body.senderRole as UserRole) || 'admin';
+    const clientRole = auth.user.role;
     const message = (body.message || '').trim();
 
     if (!message) {
@@ -132,7 +135,7 @@ export async function POST(request: NextRequest) {
         const notif = await createNotificationPg({
           target_type: 'user',
           target_id: targetUserId,
-          sender_id: body.senderId || null,
+          sender_id: auth.user.id,
           sender_name: enforcedSenderName,
           sender_role: enforcedRole,
           title: directTitle,
@@ -165,7 +168,7 @@ export async function POST(request: NextRequest) {
     if (isNeonConfigured()) {
       const notif = await createNotificationPg({
         target_type: 'all',
-        sender_id: body.senderId || null,
+        sender_id: auth.user.id,
         sender_name: enforcedSenderName,
         sender_role: enforcedRole,
         title: enforcedTitle,
@@ -193,6 +196,9 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+    if (!canManageAll(auth.user)) return NextResponse.json({ success: false, error: 'غير مصرح' }, { status: 403 });
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'معرف الإشعار مطلوب' }, { status: 400 });

@@ -5,15 +5,14 @@ import {
   savePromotionRulePg,
   deletePromotionRulePg,
 } from '@/lib/services/neon-service';
-import { INITIAL_PERSONAS } from '@/lib/constants/personas';
-import { UserRole } from '@/types/organa';
-import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
+import { authenticateRequest, canManageAll, resolveChurchId } from '@/lib/auth/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     if (isNeonConfigured()) {
       const rules = await getPromotionRulesPg(churchId);
@@ -28,10 +27,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
+    if (!canManageAll(auth.user)) return NextResponse.json({ success: false, error: 'غير مصرح' }, { status: 403 });
     const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
-    const actorRole = (body.actorRole as UserRole) || 'admin';
-    const actor = INITIAL_PERSONAS[actorRole] || { id: 'usr-admin', full_name: 'إدارة المنظومة', role: 'admin' };
+    const actor = auth.user;
 
     if (isNeonConfigured()) {
       const rule = await savePromotionRulePg(body, {
@@ -49,10 +49,12 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
+    const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+    if (!canManageAll(auth.user)) return NextResponse.json({ success: false, error: 'غير مصرح' }, { status: 403 });
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-    const actorRole = (searchParams.get('actorRole') as UserRole) || 'admin';
-    const actor = INITIAL_PERSONAS[actorRole] || { id: 'usr-admin', full_name: 'إدارة المنظومة', role: 'admin' };
+    const actor = auth.user;
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'معرف القاعدة مطلوب' }, { status: 400 });

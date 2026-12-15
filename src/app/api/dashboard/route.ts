@@ -7,16 +7,16 @@ import {
 } from '@/lib/services/organa-service';
 import { isNeonConfigured, getDashboardDataPg } from '@/lib/services/neon-service';
 import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
-import { UserRole } from '@/types/organa';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
-    let role = (searchParams.get('role') as UserRole) || 'admin';
+    let role = auth.user.role;
     let familyId = searchParams.get('familyId') || undefined;
     let servantId = searchParams.get('servantId') || undefined;
 

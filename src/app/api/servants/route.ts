@@ -7,8 +7,6 @@ import {
   updateServantPg,
   deleteServantPg,
 } from '@/lib/services/neon-service';
-import { INITIAL_PERSONAS } from '@/lib/constants/personas';
-import { UserRole } from '@/types/organa';
 import { authenticateRequest, resolveChurchId } from '@/lib/auth/server-auth';
 import { queryOnePg } from '@/lib/db/neon';
 
@@ -17,16 +15,16 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
-    const queryRole = (searchParams.get('role') as UserRole) || 'priest';
-    const effectiveRole = auth.user?.role || queryRole;
+    const effectiveRole = auth.user.role;
     const isRestrictedRole = effectiveRole === 'servant' || effectiveRole === 'family_leader';
 
     // Strict RBAC: Servants and Family Leaders only see servants in their assigned family
     let targetFamily: string | undefined = undefined;
     if (isRestrictedRole) {
-      targetFamily = (auth.user?.assigned_family_id || searchParams.get('userFamilyId') || INITIAL_PERSONAS[effectiveRole]?.assigned_family_id) ?? undefined;
+      targetFamily = (auth.user.assigned_family_id) ?? undefined;
       if (!targetFamily) {
         return NextResponse.json({ success: true, servants: [] });
       }
@@ -49,10 +47,10 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
-    const actorRole = (body.actorRole as UserRole) || 'service_secretary';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     if (isNeonConfigured()) {
       const payload = {
@@ -74,11 +72,11 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const body = await request.json();
     const { id, ...data } = body;
-    const actorRole = (body.actorRole as UserRole) || 'service_secretary';
-    const actor = INITIAL_PERSONAS[actorRole];
+    const actor = auth.user;
 
     if (isNeonConfigured()) {
       const existing = await queryOnePg(`SELECT id FROM servants WHERE id = $1 AND church_id = $2`, [id, churchId]);
@@ -103,10 +101,10 @@ export async function PUT(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     const auth = await authenticateRequest(request);
+    if (!auth.user) return NextResponse.json({ success: false, error: auth.error || 'يلزم تسجيل الدخول' }, { status: auth.status });
     const churchId = resolveChurchId(request, auth.user);
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-    const actorRole = (searchParams.get('actorRole') as UserRole) || 'admin';
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'معرّف الخادم مطلوب' }, { status: 400 });
@@ -121,7 +119,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ success: true, message: 'تم حذف الخادم بنجاح' });
     }
 
-    const actor = INITIAL_PERSONAS[actorRole] || INITIAL_PERSONAS.admin;
+    const actor = auth.user;
     deleteServant(id, actor);
     return NextResponse.json({ success: true, message: 'تم حذف الخادم بنجاح' });
   } catch (err: any) {

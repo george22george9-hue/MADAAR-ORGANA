@@ -178,9 +178,6 @@ function AttendanceContent() {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-user-id': currentUser?.id || '',
-            'x-user-role': currentRole || 'priest',
-            'x-user-family-id': assignedFamilyId || selectedFamilyId || '',
           },
           body: JSON.stringify(item.payload),
         });
@@ -204,9 +201,6 @@ function AttendanceContent() {
       : `?role=${currentRole || 'priest'}`;
     fetch(`/api/families${famParam}`, {
       headers: {
-        'x-user-id': currentUser?.id || '',
-        'x-user-role': currentRole || 'priest',
-        'x-user-family-id': assignedFamilyId || '',
       },
     })
       .then(r => r.json())
@@ -238,9 +232,6 @@ function AttendanceContent() {
       : '';
     fetch(`/api/meetings?role=${currentRole || 'priest'}${famParam}`, {
       headers: {
-        'x-user-id': currentUser?.id || '',
-        'x-user-role': currentRole || 'priest',
-        'x-user-family-id': assignedFamilyId || selectedFamilyId || '',
       },
     })
       .then(r => r.json())
@@ -279,9 +270,6 @@ function AttendanceContent() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-id': currentUser?.id || '',
-          'x-user-role': currentRole || 'priest',
-          'x-user-family-id': assignedFamilyId || selectedFamilyId || '',
         },
         body: JSON.stringify({
           family_id: selectedFamilyId,
@@ -310,9 +298,6 @@ function AttendanceContent() {
       : '';
     fetch(`/api/meetings/${mId}/attendance?role=${currentRole || 'priest'}${famParam}`, {
       headers: {
-        'x-user-id': currentUser?.id || '',
-        'x-user-role': currentRole || 'priest',
-        'x-user-family-id': assignedFamilyId || selectedFamilyId || '',
       },
     })
       .then(r => r.json())
@@ -563,9 +548,6 @@ function AttendanceContent() {
     try {
       const authHeaders = {
         'Content-Type': 'application/json',
-        'x-user-id': currentUser?.id || '',
-        'x-user-role': currentRole || 'priest',
-        'x-user-family-id': assignedFamilyId || selectedFamilyId || '',
       };
 
       await fetch(`/api/meetings/${selectedMeetingId}/attendance`, {
